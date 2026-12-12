@@ -11,10 +11,26 @@ android {
         applicationId = "com.chattingku"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        val build = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
+        versionCode = build.toInt()
+        versionName = "1.0.$build"
+        buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    val keyPass = System.getenv("KEYSTORE_PASSWORD")
+    if (!keyPass.isNullOrEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file("release.p12")
+            storeType = "pkcs12"
+            storePassword = keyPass
+            keyAlias = "chattingku"
+            keyPassword = keyPass
+        }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

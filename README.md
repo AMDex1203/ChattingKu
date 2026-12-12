@@ -8,7 +8,3 @@ Kotlin + Jetpack Compose + Firebase
 5. Buat Firestore Database, lalu tempel isi `firestore.rules` di tab Rules dan Publish.
 6. Buka folder ini di Android Studio, tunggu Gradle Sync, klik Run.
 7. Untuk mencoba chat, daftar dua akun di dua HP/emulator.
-
-
-
-Project Create By AMDex

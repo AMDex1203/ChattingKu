@@ -2,3 +2,4 @@
 build/
 local.properties
 app/google-services.json
+*.p12
