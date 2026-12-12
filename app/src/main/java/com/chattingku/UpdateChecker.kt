@@ -35,7 +35,7 @@ fun UpdateDialog() {
 
     AlertDialog(
         onDismissRequest = { update = null },
-        title = { Text("Update tersedia 🚀") },
+        title = { Text("Update tersedia") },
         text = { Text("ChattingKu versi 1.0.${info.version} sudah ada.\n\n${info.notes}") },
         confirmButton = {
             Button({

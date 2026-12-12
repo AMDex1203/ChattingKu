@@ -1,5 +1,6 @@
 package com.chattingku
 
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -92,8 +93,9 @@ fun AuthScreen() {
                 Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("💬", fontSize = 56.sp,
-                    modifier = Modifier.offset(y = (sin(phase * 2) * 6).dp))
+                Image(painterResource(R.drawable.logo), contentDescription = null,
+                    modifier = Modifier.size(96.dp).offset(y = (sin(phase * 2) * 6).dp))
+                Spacer(Modifier.height(8.dp))
                 Text("ChattingKu", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 Text(if (register) "Buat akun barumu" else "Selamat datang kembali!",
                     color = Color.White.copy(alpha = 0.9f))

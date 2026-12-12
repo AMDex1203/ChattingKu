@@ -1,5 +1,10 @@
 package com.chattingku
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +31,10 @@ private var lastTab by mutableStateOf(0)
 private val gradient = Brush.horizontalGradient(
     listOf(Color(0xFF00C6FF), Color(0xFF0072FF), Color(0xFF6A5BFF))
 )
-private val tabs = listOf("🏠" to "Beranda", "➕" to "Tambah", "📞" to "Kontak", "👤" to "Profil")
+private val tabs = listOf(
+    Icons.Filled.Home to "Beranda", Icons.Filled.AddCircle to "Tambah",
+    Icons.Filled.Call to "Kontak", Icons.Filled.Person to "Profil"
+)
 
 @Composable
 fun UsersScreen(me: String, onOpen: (User) -> Unit) {
@@ -69,7 +77,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 tabs.forEachIndexed { i, (icon, label) ->
                     NavigationBarItem(
                         selected = lastTab == i, onClick = { lastTab = i },
-                        icon = { Text(icon, fontSize = 20.sp) }, label = { Text(label) }
+                        icon = { Icon(icon, contentDescription = null) }, label = { Text(label) }
                     )
                 }
             }
@@ -78,7 +86,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
         Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
             Box(Modifier.fillMaxWidth().background(gradient).statusBarsPadding().padding(20.dp)) {
                 Text(
-                    if (lastTab == 0) "Halo, $myName 👋" else tabs[lastTab].second,
+                    if (lastTab == 0) "Halo, $myName" else tabs[lastTab].second,
                     color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold
                 )
             }

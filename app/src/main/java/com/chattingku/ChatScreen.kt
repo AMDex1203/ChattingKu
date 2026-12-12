@@ -1,5 +1,7 @@
 package com.chattingku
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -47,7 +49,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(partner.name) }, navigationIcon = {
-                TextButton(onBack) { Text("←") }
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
             })
         },
         bottomBar = {
