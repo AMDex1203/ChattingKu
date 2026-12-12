@@ -1,14 +1,30 @@
 package com.chattingku
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 fun AuthScreen() {
@@ -42,21 +58,89 @@ fun AuthScreen() {
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
+    var showPassword by remember { mutableStateOf(false) }
+    val anim = rememberInfiniteTransition(label = "bg")
+    val shift by anim.animateFloat(0f, 1500f,
+        infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Reverse), label = "shift")
+    val phase by anim.animateFloat(0f, (2 * PI).toFloat(),
+        infiniteRepeatable(tween(8000, easing = LinearEasing)), label = "phase")
+    val entrance = remember { MutableTransitionState(false).apply { targetState = true } }
+    val blue = listOf(Color(0xFF00C6FF), Color(0xFF0072FF), Color(0xFF6A5BFF))
+
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(blue + Color(0xFF00E5D0), Offset(shift, 0f),
+                Offset(shift + 900f, 1800f), TileMode.Mirror)
+        ),
+        contentAlignment = Alignment.Center
     ) {
-        Text("ChattingKu", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-        val full = Modifier.fillMaxWidth()
-        if (register) OutlinedTextField(name, { name = it }, full, label = { Text("Nama") }, singleLine = true)
-        OutlinedTextField(email, { email = it }, full, label = { Text("Email") }, singleLine = true)
-        OutlinedTextField(password, { password = it }, full, label = { Text("Password") },
-            singleLine = true, visualTransformation = PasswordVisualTransformation())
-        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-        Button(::submit, full, enabled = !loading) { Text(if (register) "Daftar" else "Masuk") }
-        TextButton({ register = !register; error = "" }) {
-            Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar")
+        Canvas(Modifier.fillMaxSize()) {
+            fun bubble(x: Float, y: Float, r: Float, offset: Float) = drawCircle(
+                Color.White.copy(alpha = 0.14f), r.dp.toPx(),
+                Offset(size.width * x, size.height * y + sin(phase + offset) * 24.dp.toPx())
+            )
+            bubble(0.1f, 0.12f, 70f, 0f)
+            bubble(0.92f, 0.22f, 45f, 2f)
+            bubble(0.85f, 0.88f, 90f, 4f)
+            bubble(0.12f, 0.8f, 35f, 1f)
+        }
+        AnimatedVisibility(
+            visibleState = entrance,
+            enter = fadeIn(tween(800)) + slideInVertically(tween(800)) { it / 3 }
+        ) {
+            Column(
+                Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("💬", fontSize = 56.sp,
+                    modifier = Modifier.offset(y = (sin(phase * 2) * 6).dp))
+                Text("ChattingKu", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(if (register) "Buat akun barumu" else "Selamat datang kembali!",
+                    color = Color.White.copy(alpha = 0.9f))
+                Spacer(Modifier.height(24.dp))
+                Card(
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
+                    elevation = CardDefaults.cardElevation(12.dp)
+                ) {
+                    Column(Modifier.padding(20.dp).animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val full = Modifier.fillMaxWidth()
+                        val round = RoundedCornerShape(16.dp)
+                        AnimatedVisibility(register) {
+                            OutlinedTextField(name, { name = it }, full, label = { Text("Nama") },
+                                singleLine = true, shape = round)
+                        }
+                        OutlinedTextField(email, { email = it }, full, label = { Text("Email") },
+                            singleLine = true, shape = round,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                        OutlinedTextField(password, { password = it }, full, label = { Text("Password") },
+                            singleLine = true, shape = round,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            visualTransformation = if (showPassword) VisualTransformation.None
+                                else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                TextButton({ showPassword = !showPassword }) {
+                                    Text(if (showPassword) "Tutup" else "Lihat")
+                                }
+                            })
+                        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+                        Box(
+                            full.height(52.dp).clip(round)
+                                .background(Brush.horizontalGradient(blue))
+                                .clickable(enabled = !loading, onClick = ::submit),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+                            else Text(if (register) "DAFTAR" else "MASUK",
+                                color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton({ register = !register; error = "" }, full) {
+                            Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar")
+                        }
+                    }
+                }
+            }
         }
     }
 }

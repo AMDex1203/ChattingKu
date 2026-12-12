@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF00796B))) { App() }
+            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF0288D1))) { App() }
         }
     }
 }
