@@ -11,7 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import com.google.firebase.auth.FirebaseAuth
 
-data class User(val id: String, val name: String)
+data class User(val id: String, val name: String, val about: String = "")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
