@@ -1,5 +1,12 @@
 package com.chattingku
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -14,6 +21,16 @@ import com.google.firebase.auth.FirebaseAuth
 data class User(val id: String, val name: String, val about: String = "")
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        NotifyService.appVisible = true
+    }
+
+    override fun onStop() {
+        NotifyService.appVisible = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -39,6 +56,17 @@ fun App() {
         }
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
+    }
+
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    LaunchedEffect(uid) {
+        val service = Intent(context, NotifyService::class.java)
+        if (uid != null) ContextCompat.startForegroundService(context, service)
+        else context.stopService(service)
     }
 
     val me = uid

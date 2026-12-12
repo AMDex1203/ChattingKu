@@ -245,7 +245,8 @@ private fun lastMessage(me: String, other: String): Pair<String, Date?> {
         val reg = FirebaseFirestore.getInstance().collection("chats").document(chatId)
             .collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(1)
             .addSnapshotListener { snap, _ ->
-                snap?.documents?.firstOrNull()?.let { last = (it.getString("text") ?: "") to it.time("time") }
+                snap?.documents?.firstOrNull()?.let { val text = if (it.getBoolean("deleted") == true) "Pesan dihapus" else it.getString("text") ?: ""
+                    last = text to it.time("time") }
             }
         onDispose { reg.remove() }
     }

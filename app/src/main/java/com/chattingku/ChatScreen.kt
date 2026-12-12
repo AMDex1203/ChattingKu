@@ -1,22 +1,74 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+
 package com.chattingku
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-data class Message(val id: String, val senderId: String, val text: String)
+data class Message(
+    val id: String, val senderId: String, val text: String,
+    val time: Date, val replyId: String?, val deleted: Boolean
+)
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val blue = Brush.linearGradient(listOf(Color(0xFF00A8FF), Color(0xFF0072FF), Color(0xFF6A5BFF)))
+private val muted = Color(0xFF6B7280)
+
+private fun format(date: Date, pattern: String) =
+    SimpleDateFormat(pattern, Locale("id", "ID")).format(date)
+
+@Composable
+private fun Wallpaper() {
+    Canvas(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFFE3F4FF), Color(0xFFF0F4FF), Color(0xFFF3E9FF)))
+        )
+    ) {
+        val step = 72.dp.toPx()
+        var row = 0
+        var y = step / 2
+        while (y < size.height) {
+            var x = if (row % 2 == 0) step / 2 else step
+            while (x < size.width) {
+                val tint = Color(0xFF0072FF).copy(alpha = 0.07f)
+                if (row % 2 == 0) drawCircle(tint, 9.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
+                else drawCircle(tint, 4.dp.toPx(), Offset(x, y))
+                x += step
+            }
+            y += step
+            row++
+        }
+    }
+}
+
 @Composable
 fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val chatId = listOf(me, partner.id).sorted().joinToString("_")
@@ -26,55 +78,206 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var messages by remember { mutableStateOf(listOf<Message>()) }
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var replyTo by remember { mutableStateOf<Message?>(null) }
+    var toDelete by remember { mutableStateOf<Message?>(null) }
+    val list = rememberLazyListState()
 
     DisposableEffect(chatId) {
+        NotifyService.openChatWith = partner.id
         val reg = ref.orderBy("time", Query.Direction.DESCENDING).limit(100)
             .addSnapshotListener { snap, e ->
                 if (e != null) error = e.localizedMessage ?: "Gagal memuat"
                 if (snap != null) messages = snap.documents.map {
-                    Message(it.id, it.getString("senderId") ?: "", it.getString("text") ?: "")
+                    Message(
+                        it.id, it.getString("senderId") ?: "", it.getString("text") ?: "",
+                        it.getTimestamp("time", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?.toDate() ?: Date(),
+                        it.getString("replyId"), it.getBoolean("deleted") == true
+                    )
                 }
             }
-        onDispose { reg.remove() }
+        onDispose {
+            reg.remove()
+            NotifyService.openChatWith = null
+        }
+    }
+    LaunchedEffect(messages.firstOrNull()?.id) { list.animateScrollToItem(0) }
+
+    fun author(m: Message) = if (m.senderId == me) "Anda" else partner.name
+    fun preview(m: Message?) = when {
+        m == null -> "Pesan lama"
+        m.deleted -> "Pesan dihapus"
+        else -> m.text
     }
 
     fun send() {
         val body = text.trim()
         if (body.isEmpty()) return
-        ref.add(mapOf("senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp()))
-            .addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
+        val data = mutableMapOf<String, Any>(
+            "senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp()
+        )
+        replyTo?.let { data["replyId"] = it.id }
+        ref.add(data).addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
+        replyTo = null
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(title = { Text(partner.name) }, navigationIcon = {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-            })
-        },
-        bottomBar = {
-            Column(Modifier.navigationBarsPadding().imePadding().padding(8.dp)) {
-                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(text, { text = it.take(1000) }, Modifier.weight(1f),
-                        placeholder = { Text("Tulis pesan") }, maxLines = 4)
-                    Spacer(Modifier.width(8.dp))
-                    Button(::send) { Text("Kirim") }
+    Box(Modifier.fillMaxSize()) {
+        Wallpaper()
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .background(blue).statusBarsPadding().padding(8.dp, 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                    }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White),
+                        contentAlignment = Alignment.Center) {
+                        Text(partner.name.take(1).uppercase(), color = Color(0xFF0072FF),
+                            fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    }
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(partner.about.ifBlank { "Hai, saya pakai ChattingKu" },
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            },
+            bottomBar = {
+                Column(Modifier.navigationBarsPadding().imePadding().padding(10.dp)) {
+                    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+                    replyTo?.let { m ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(16.dp))
+                                .background(Color.White).padding(start = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Membalas ${author(m)}", color = Color(0xFF0072FF),
+                                    fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(preview(m), maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted)
+                            }
+                            IconButton({ replyTo = null }) { Icon(Icons.Filled.Close, "Batal") }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextField(
+                            text, { text = it.take(1000) }, Modifier.weight(1f),
+                            placeholder = { Text("Tulis pesan") }, maxLines = 4,
+                            shape = RoundedCornerShape(28.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            )
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(blue).clickable(onClick = ::send),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Filled.Send, "Kirim", tint = Color.White)
+                        }
+                    }
+                }
+            }
+        ) { pad ->
+            LazyColumn(
+                Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp),
+                state = list, reverseLayout = true
+            ) {
+                itemsIndexed(messages, key = { _, m -> m.id }) { i, msg ->
+                    val day = format(msg.time, "d MMMM yyyy")
+                    val older = messages.getOrNull(i + 1)
+                    Column(Modifier.fillMaxWidth()) {
+                        if (older == null || format(older.time, "d MMMM yyyy") != day) {
+                            Text(
+                                day, fontSize = 12.sp, color = muted,
+                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp)
+                                    .clip(CircleShape).background(Color.White).padding(12.dp, 4.dp)
+                            )
+                        }
+                        Bubble(
+                            msg, mine = msg.senderId == me,
+                            quote = msg.replyId?.let { id ->
+                                val original = messages.firstOrNull { it.id == id }
+                                (original?.let(::author) ?: "Balasan") to preview(original)
+                            },
+                            onReply = { replyTo = msg },
+                            onDelete = { toDelete = msg }
+                        )
+                    }
                 }
             }
         }
-    ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp), reverseLayout = true) {
-            items(messages, key = { it.id }) { msg ->
-                val mine = msg.senderId == me
-                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-                    Surface(
-                        color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier.widthIn(max = 280.dp)
-                    ) { Text(msg.text, Modifier.padding(12.dp)) }
+    }
+
+    toDelete?.let { m ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("Hapus untuk semua orang?") },
+            text = { Text("Pesan ini akan hilang dari kedua pihak.") },
+            confirmButton = {
+                TextButton({
+                    ref.document(m.id)
+                        .update(mapOf("text" to "", "deleted" to true, "replyId" to FieldValue.delete()))
+                        .addOnFailureListener { error = it.localizedMessage ?: "Gagal menghapus" }
+                    toDelete = null
+                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ toDelete = null }) { Text("Batal") } }
+        )
+    }
+}
+
+@Composable
+private fun Bubble(
+    msg: Message, mine: Boolean, quote: Pair<String, String>?,
+    onReply: () -> Unit, onDelete: () -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(
+        topStart = 20.dp, topEnd = 20.dp,
+        bottomStart = if (mine) 20.dp else 4.dp, bottomEnd = if (mine) 4.dp else 20.dp
+    )
+    val content = if (mine) Color.White else Color(0xFF1F2937)
+    val faded = content.copy(alpha = 0.7f)
+
+    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box {
+            Column(
+                Modifier.widthIn(max = 290.dp).clip(shape)
+                    .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
+                    .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
+                    .padding(14.dp, 9.dp)
+            ) {
+                if (quote != null && !msg.deleted) {
+                    Column(
+                        Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp))
+                            .background(content.copy(alpha = 0.12f)).padding(10.dp, 6.dp)
+                    ) {
+                        Text(quote.first, color = content, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(quote.second, color = faded, fontSize = 13.sp, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis)
+                    }
                 }
+                Text(if (msg.deleted) "Pesan telah dihapus" else msg.text,
+                    color = if (msg.deleted) faded else content)
+                Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.End))
+            }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Balas") }, onClick = { menu = false; onReply() })
+                if (mine) DropdownMenuItem(
+                    text = { Text("Hapus untuk semua orang") },
+                    onClick = { menu = false; onDelete() }
+                )
             }
         }
     }
