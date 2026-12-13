@@ -200,7 +200,7 @@ private fun StatusCard(
         val url = status?.media.orEmpty()
         if (url.isNotEmpty()) thumb = withContext(Dispatchers.IO) {
             runCatching {
-                val file = download(context, url)
+                val file = downloadStatus(context, url)
                 if (status?.video == true) MediaMetadataRetriever().run {
                     try { setDataSource(file.path); frameAtTime } finally { release() }
                 } else BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 3 })
@@ -235,7 +235,7 @@ private fun StatusCard(
     }
 }
 
-internal fun download(context: Context, url: String): File {
+internal fun downloadStatus(context: Context, url: String): File {
     val target = File(context.cacheDir, "status_" + url.substringAfterLast('/'))
     if (!target.exists()) {
         // file sementara unik agar kartu dan penampil tidak saling menimpa

@@ -8,6 +8,12 @@ import android.widget.Toast
 import android.widget.VideoView
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -61,7 +67,7 @@ internal fun StatusViewer(
 
     LaunchedEffect(status.media) {
         if (status.media.isNotEmpty()) withContext(Dispatchers.IO) {
-            runCatching { download(context, status.media) }
+            runCatching { downloadStatus(context, status.media) }
         }.onSuccess { file = it }.onFailure { toast("Status tidak bisa dimuat") }
     }
     // teman: catat sudah dilihat. pemilik: ambil daftar yang melihat
@@ -224,8 +230,7 @@ internal fun StatusViewer(
                     Text(status.text, color = Color.White, textAlign = TextAlign.Center)
                 if (mine) Row(Modifier.fillMaxWidth().clickable { panel = "viewers" }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    // ikon mata digambar sendiri agar tidak perlu pustaka ikon tambahan
-                    Text("👁", fontSize = 20.sp)
+                    EyeIcon()
                     Text("  ${viewers.size}", color = Color.White, fontSize = 16.sp)
                 } else if (panel == "reply") Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(reply, { reply = it.take(800) }, Modifier.weight(1f),
@@ -269,5 +274,22 @@ internal fun StatusViewer(
                     }
                 }
             })
+    }
+}
+
+@Composable
+private fun EyeIcon() {
+    Canvas(Modifier.size(24.dp).semantics { contentDescription = "Dilihat" }) {
+        val w = size.width
+        val h = size.height
+        val line = Stroke(w * 0.08f, cap = StrokeCap.Round)
+        val outline = Path().apply {
+            moveTo(w * 0.05f, h / 2)
+            quadraticBezierTo(w / 2, h * 0.05f, w * 0.95f, h / 2)
+            quadraticBezierTo(w / 2, h * 0.95f, w * 0.05f, h / 2)
+            close()
+        }
+        drawPath(outline, Color.White, style = line)
+        drawCircle(Color.White, w * 0.13f)
     }
 }
