@@ -1,12 +1,9 @@
 package com.chattingku
 
 import android.Manifest
-import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -59,18 +56,14 @@ fun App() {
         onDispose { auth.removeAuthStateListener(listener) }
     }
 
-    val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    LaunchedEffect(uid) {
-        val service = Intent(context, NotifyService::class.java)
-        if (uid != null) ContextCompat.startForegroundService(context, service)
-        else context.stopService(service)
+    uid?.let {
+        Presence(it)
+        MessageNotifier(it)
     }
-
-    uid?.let { Presence(it) }
 
     val me = uid
     val other = partner
