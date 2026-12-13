@@ -74,8 +74,10 @@ fun sendPush(chatId: String, messageId: String) {
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
                 val code = conn.responseCode
                 if (code !in 200..299) {
-                    val detail = conn.errorStream?.bufferedReader()?.readText()?.take(100) ?: ""
-                    toast("Notifikasi gagal ($code): $detail")
+                    val detail = conn.errorStream?.bufferedReader()?.readText() ?: ""
+                    val reason = runCatching { JSONObject(detail).getJSONObject("error").getString("message") }
+                        .getOrDefault(detail)
+                    toast("Notifikasi gagal ($code): ${reason.take(100)}")
                 }
                 conn.disconnect()
             }.onFailure { toast("Notifikasi gagal: ${it.message}") }
@@ -91,7 +93,7 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val data = message.data
-        val from = data["from"] ?: return
+        val from = data["sender"] ?: return
         if (data["to"] != me) return // pesan untuk akun lain di HP ini
 
         val delivered = FirebaseFirestore.getInstance().collection("chats")
