@@ -114,7 +114,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 if (e != null) error = e.localizedMessage ?: "Gagal memuat"
                 if (snap != null) friendSince = snap.documents.associate { it.id to it.time("since") }
             }
-        onDispose { a.remove(); b.remove(); c.remove() }
+        onDispose { b.remove(); c.remove() }
     }
 
     val myself = users.firstOrNull { it.id == me } ?: User(me, "")
@@ -350,7 +350,7 @@ private fun SentTicks(status: Int) {
 
 @Composable
 private fun chatInfo(me: String, other: String): ChatInfo {
-    var docs by remember(other) { mutableStateOf(listOf<DocumentSnapshot>()) }
+    val docs = rememberMessages(listOf(me, other).sorted().joinToString("_"), PAGE)
     var readAt by remember(other) { mutableStateOf<Long?>(null) }
     var otherDelivered by remember(other) { mutableStateOf(0L) }
     var otherRead by remember(other) { mutableStateOf(0L) }
@@ -359,8 +359,6 @@ private fun chatInfo(me: String, other: String): ChatInfo {
             .document(listOf(me, other).sorted().joinToString("_"))
         chat.collection("state").document(me)
             .set(mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), SetOptions.merge())
-        val a = chat.collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(50)
-            .addSnapshotListener { snap, _ -> if (snap != null) docs = snap.documents }
         val b = chat.collection("state").document(me).addSnapshotListener { snap, _ ->
             if (snap != null) readAt = snap.time("readAt")?.time ?: 0L
         }
@@ -374,23 +372,20 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     val last = docs.firstOrNull()
     val text = when {
         last == null -> "Mulai chat"
-        last.getBoolean("deleted") == true -> "Pesan dihapus"
-        else -> last.getString("text") ?: ""
+        last.deleted -> "Pesan dihapus"
+        else -> last.text
     }
     val unread = readAt?.let { read ->
-        docs.count {
-            it.getString("senderId") == other && it.getBoolean("deleted") != true &&
-                (it.time("time")?.time ?: 0L) > read
-        }
+        docs.count { it.senderId == other && !it.deleted && it.time.time > read }
     } ?: 0
-    val lastTime = last?.time("time")?.time ?: 0L
-    val mine = last != null && last.getString("senderId") == me && last.getBoolean("deleted") != true
+    val lastTime = last?.time?.time ?: 0L
+    val mine = last != null && last.senderId == me && !last.deleted
     val status = when {
         lastTime <= otherRead -> 2
         lastTime <= otherDelivered -> 1
         else -> 0
     }
-    return ChatInfo(text, last?.time("time"), unread, mine, status)
+    return ChatInfo(text, last?.time, unread, mine, status)
 }
 
 @Composable

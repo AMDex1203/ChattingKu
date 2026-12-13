@@ -1,0 +1,147 @@
+package com.chattingku
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Date
+import java.util.concurrent.Executors
+
+const val PAGE = 30
+
+// Database lokal (model lokal = Message). Data di sini tidak ikut terhapus saat server dibersihkan.
+private class MessageStore(context: Context) : SQLiteOpenHelper(context, "chat.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE m(chat TEXT, id TEXT, sender TEXT, body TEXT, time INTEGER, " +
+            "reply TEXT, deleted INTEGER, PRIMARY KEY(chat, id))")
+        db.execSQL("CREATE INDEX m_time ON m(chat, time)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+
+    fun save(chat: String, list: List<Message>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            list.forEach {
+                db.insertWithOnConflict("m", null, ContentValues().apply {
+                    put("chat", chat); put("id", it.id); put("sender", it.senderId); put("body", it.text)
+                    put("time", it.time.time); put("reply", it.replyId); put("deleted", if (it.deleted) 1 else 0)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun load(chat: String, limit: Int): List<Message> = readableDatabase.rawQuery(
+        "SELECT id, sender, body, time, reply, deleted FROM m WHERE chat = ? ORDER BY time DESC LIMIT $limit",
+        arrayOf(chat)
+    ).use { c ->
+        buildList {
+            while (c.moveToNext()) add(Message(c.getString(0), c.getString(1), c.getString(2),
+                Date(c.getLong(3)), c.getString(4), c.getInt(5) == 1))
+        }
+    }
+}
+
+object ChatRepository {
+    private var store: MessageStore? = null
+    private val io = Executors.newSingleThreadExecutor()
+    var version by mutableIntStateOf(0)
+        private set
+
+    private fun db(context: Context) =
+        store ?: MessageStore(context.applicationContext).also { store = it }
+
+    private fun ref(chat: String) = FirebaseFirestore.getInstance()
+        .collection("chats").document(chat).collection("messages")
+
+    private fun query(chat: String) =
+        ref(chat).orderBy("time", Query.Direction.DESCENDING).limit(PAGE.toLong())
+
+    private fun DocumentSnapshot.toMessage() = Message(
+        id, getString("senderId") ?: "", getString("text") ?: "",
+        getTimestamp("time", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate() ?: Date(),
+        getString("replyId"), getBoolean("deleted") == true
+    )
+
+    private fun save(context: Context, chat: String, list: List<Message>) {
+        if (list.isEmpty()) return
+        val db = db(context)
+        io.execute {
+            db.save(chat, list)
+            Handler(Looper.getMainLooper()).post { version++ }
+        }
+    }
+
+    suspend fun load(context: Context, chat: String, limit: Int) =
+        db(context).let { withContext(Dispatchers.IO) { it.load(chat, limit) } }
+
+    // SINKRONISASI: ambil pesan baru -> simpan lokal -> UI membaca ulang dari lokal.
+    // Penghapusan di server sengaja diabaikan agar salinan lokal tetap ada.
+    fun sync(
+        context: Context, chat: String,
+        onPending: (List<Message>) -> Unit, onError: (String) -> Unit
+    ): ListenerRegistration {
+        val marks = context.getSharedPreferences("chat_sync", Context.MODE_PRIVATE)
+        var first = true
+        return query(chat).addSnapshotListener(MetadataChanges.INCLUDE) { snap, e ->
+            if (e != null) onError(e.localizedMessage ?: "Gagal memuat")
+            if (snap == null) return@addSnapshotListener
+            val (pending, saved) = snap.documents.partition { it.metadata.hasPendingWrites() }
+            onPending(pending.map { it.toMessage() })
+            save(context, chat, saved.map { it.toMessage() })
+            if (first && !snap.metadata.isFromCache && saved.isNotEmpty()) {
+                first = false
+                val mark = marks.getLong(chat, 0L)
+                val newest = saved.first().toMessage().time.time
+                // kejar pesan yang terlewat bila lebih dari satu halaman
+                fun catchUp(page: List<DocumentSnapshot>) {
+                    if (mark == 0L || page.size < PAGE || page.last().toMessage().time.time <= mark) {
+                        marks.edit().putLong(chat, newest).apply()
+                        return
+                    }
+                    query(chat).startAfter(page.last()).get().addOnSuccessListener { next ->
+                        save(context, chat, next.documents.map { it.toMessage() })
+                        catchUp(next.documents)
+                    }
+                }
+                catchUp(snap.documents)
+            }
+        }
+    }
+
+    // Scroll ke atas: ambil 30 pesan lebih lama dari server
+    fun loadOlder(context: Context, chat: String, before: Date) {
+        query(chat).startAfter(Timestamp(before)).get().addOnSuccessListener { snap ->
+            save(context, chat, snap.documents.map { it.toMessage() })
+        }
+    }
+}
+
+@Composable
+fun rememberMessages(chat: String, limit: Int, onError: (String) -> Unit = {}): List<Message> {
+    val context = LocalContext.current
+    var local by remember(chat) { mutableStateOf(listOf<Message>()) }
+    var pending by remember(chat) { mutableStateOf(listOf<Message>()) }
+    LaunchedEffect(chat, limit, ChatRepository.version) {
+        local = ChatRepository.load(context, chat, limit)
+    }
+    DisposableEffect(chat) {
+        val reg = ChatRepository.sync(context, chat, { pending = it }, onError)
+        onDispose { reg.remove() }
+    }
+    return remember(local, pending) {
+        (pending + local).distinctBy { it.id }.sortedByDescending { it.time }
+    }
+}

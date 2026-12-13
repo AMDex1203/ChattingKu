@@ -85,9 +85,52 @@ async function cleanStatuses(env) {
   } while (page);
 }
 
+// Hapus pesan lama di server. Aktif hanya bila variabel CLEAN_MESSAGES = on / test.
+async function cleanMessages(env, when) {
+  const mode = env.CLEAN_MESSAGES;
+  if (mode !== 'test' && !(mode === 'on' && new Date(when).getUTCHours() === 20)) return;
+  const sa = JSON.parse(env.SERVICE_ACCOUNT);
+  const headers = { Authorization: `Bearer ${await accessToken(sa)}`, 'Content-Type': 'application/json' };
+  const post = async (action, body) => {
+    const res = await fetch(`${firestore(sa)}:${action}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  };
+  const cutoff = new Date(Date.now() - 7 * DAY).toISOString();
+  let cursor;
+  for (let page = 0; page < 10; page++) {
+    const rows = await post('runQuery', { structuredQuery: {
+      from: [{ collectionId: 'messages', allDescendants: true }],
+      where: { fieldFilter: { field: { fieldPath: 'time' }, op: 'LESS_THAN', value: { timestampValue: cutoff } } },
+      orderBy: ['time', '__name__'].map((fieldPath) => ({ field: { fieldPath }, direction: 'ASCENDING' })),
+      startAt: cursor, limit: 300,
+    } });
+    const docs = rows.filter((r) => r.document).map((r) => r.document);
+    if (!docs.length) return;
+    const stateOf = (doc) => {
+      const chat = doc.name.split('/messages/')[0];
+      const receiver = chat.split('/').pop().split('_').find((u) => u !== doc.fields.senderId?.stringValue);
+      return `${chat}/state/${receiver}`;
+    };
+    const states = await post('batchGet', { documents: [...new Set(docs.map(stateOf))] });
+    const readAt = new Map(states.filter((r) => r.found)
+      .map((r) => [r.found.name, Date.parse(r.found.fields?.readAt?.timestampValue || 0)]));
+    const doomed = docs.filter((doc) => {
+      const time = Date.parse(doc.fields.time.timestampValue);
+      const expires = Date.parse(doc.fields.expiresAt?.timestampValue) || time + 30 * DAY;
+      return expires <= Date.now() || readAt.get(stateOf(doc)) >= time;
+    });
+    if (doomed.length) await post('commit', { writes: doomed.map((d) => ({ delete: d.name })) });
+    const last = docs[docs.length - 1];
+    cursor = { values: [last.fields.time, { referenceValue: last.name }], before: false };
+    if (docs.length < 300) return;
+  }
+}
+
 export default {
   async scheduled(event, env) {
     await cleanStatuses(env);
+    await cleanMessages(env, event.scheduledTime);
   },
 
   async fetch(request, env) {

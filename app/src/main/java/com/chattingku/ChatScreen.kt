@@ -82,9 +82,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val ref = remember(chatId) {
         FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("messages")
     }
-    var messages by remember { mutableStateOf(listOf<Message>()) }
-    var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var limit by remember(chatId) { mutableStateOf(PAGE) }
+    val messages = rememberMessages(chatId, limit) { error = it }
+    var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var toDelete by remember { mutableStateOf<Message?>(null) }
     val list = rememberLazyListState()
@@ -137,24 +138,21 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 
     DisposableEffect(chatId) {
         NotifyService.openChatWith = partner.id
-        val reg = ref.orderBy("time", Query.Direction.DESCENDING).limit(100)
-            .addSnapshotListener { snap, e ->
-                if (e != null) error = e.localizedMessage ?: "Gagal memuat"
-                if (snap != null) messages = snap.documents.map {
-                    Message(
-                        it.id, it.getString("senderId") ?: "", it.getString("text") ?: "",
-                        it.getTimestamp("time", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?.toDate() ?: Date(),
-                        it.getString("replyId"), it.getBoolean("deleted") == true
-                    )
-                }
-            }
         onDispose {
-            reg.remove()
             NotifyService.openChatWith = null
         }
     }
     LaunchedEffect(messages.firstOrNull()?.id) { list.animateScrollToItem(0) }
+    // muat 30 pesan sebelumnya saat mendekati bagian atas
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val atTop = messages.size >= limit &&
+        (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= messages.size - 3
+    LaunchedEffect(atTop) {
+        if (atTop) {
+            ChatRepository.loadOlder(context, chatId, messages.last().time)
+            limit += PAGE
+        }
+    }
     // geser ke bawah agar gelembung mengetik terlihat, kecuali sedang membaca pesan lama
     LaunchedEffect(typing) { if (typing && list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
 
@@ -169,7 +167,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         val body = text.trim()
         if (body.isEmpty()) return
         val data = mutableMapOf<String, Any>(
-            "senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp()
+            "senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp(),
+            "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
         )
         replyTo?.let { data["replyId"] = it.id }
         val message = ref.document()
