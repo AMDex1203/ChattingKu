@@ -2,6 +2,8 @@
 
 package com.chattingku
 
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -72,7 +74,7 @@ private val muted = Color(0xFF6B7280)
 private const val DEFAULT_ABOUT = "Hai, saya pakai ChattingKu"
 private val tabs = listOf(
     Icons.Filled.Home to "Beranda", Icons.Filled.AddCircle to "Tambah",
-    Icons.Filled.Call to "Kontak", Icons.Filled.Person to "Profil"
+    Icons.Filled.Star to "Status", Icons.Filled.Person to "Profil"
 )
 
 private fun format(date: Date, pattern: String) =
@@ -143,30 +145,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
 
     Scaffold(
         containerColor = Color.White,
-        bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                tabs.forEachIndexed { i, (icon, label) ->
-                    val scale by animateFloatAsState(
-                        if (lastTab == i) 1.2f else 1f,
-                        spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "icon"
-                    )
-                    val pending = if (i == 1) requestIds.size else 0
-                    NavigationBarItem(
-                        selected = lastTab == i, onClick = { lastTab = i },
-                        icon = {
-                            if (i == 3) Box(Modifier.scale(scale)) { Avatar(myself, 26) }
-                            else BadgedBox(badge = { if (pending > 0) Badge { Text("$pending") } }) {
-                                Icon(icon, contentDescription = null, Modifier.scale(scale))
-                            }
-                        }, label = { Text(label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF0072FF), selectedTextColor = Color(0xFF0072FF),
-                            indicatorColor = Color(0xFFE0EEFF)
-                        )
-                    )
-                }
-            }
-        }
+        bottomBar = { FooterBar(myself, requestIds.size) }
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).clipToBounds()) {
         Column(Modifier.fillMaxSize()) {
@@ -231,7 +210,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                     onDetail = { selectedId = it }, onSend = ::sendRequest,
                     onAccept = ::accept, onReject = ::reject
                 )
-                2 -> Contacts(friends, { selectedId = it }, onOpen)
+                2 -> StatusPage(myself, friends, onOpen)
                         else -> Profile(myself, myUsername)
                     }
                 }
@@ -363,19 +342,6 @@ private fun chatInfo(me: String, other: String): ChatInfo {
         }
     } ?: 0
     return ChatInfo(text, last?.time("time"), unread)
-}
-
-@Composable
-private fun Contacts(friends: List<User>, onDetail: (String) -> Unit, onOpen: (User) -> Unit) {
-    var page by remember { mutableStateOf(0) }
-    TabRow(selectedTabIndex = page, containerColor = Color.White) {
-        listOf("Kontak", "Riwayat Telepon").forEachIndexed { i, title ->
-            Tab(selected = page == i, onClick = { page = i }, text = { Text(title) })
-        }
-    }
-    if (page == 0) PeopleList("Kontak", friends, "Belum ada kontak") { u ->
-        PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onOpen(u) })
-    } else Text("Belum ada riwayat. Fitur telepon belum tersedia.", Modifier.padding(24.dp), color = muted)
 }
 
 @Composable
@@ -667,4 +633,138 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
         confirmButton = { Button(::save, enabled = name.length >= 3 && !saving) { Text("Simpan") } },
         dismissButton = { TextButton(onClose) { Text("Batal") } }
     )
+}
+
+@Composable
+private fun FooterBar(myself: User, pending: Int) {
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 8.dp)
+            .shadow(14.dp, CircleShape).clip(CircleShape).background(Color.White).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEachIndexed { i, (icon, label) ->
+            val selected = lastTab == i
+            // item aktif melebar menjadi kapsul gradient
+            val weight by animateFloatAsState(
+                if (selected) 2.2f else 1f,
+                spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), label = "width"
+            )
+            val fill by animateFloatAsState(if (selected) 1f else 0f, tween(250), label = "fill")
+            val tint by animateColorAsState(if (selected) Color.White else muted, label = "tint")
+            val lift by animateFloatAsState(
+                if (selected) 1.15f else 1f,
+                spring(Spring.DampingRatioHighBouncy), label = "icon"
+            )
+            Row(
+                Modifier.weight(weight).height(52.dp).clip(CircleShape)
+                    .background(gradient, alpha = fill).clickable { lastTab = i },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BadgedBox(badge = { if (i == 1 && pending > 0) Badge { Text("$pending") } }) {
+                    Box(Modifier.scale(lift)) {
+                        if (i == 3) Avatar(myself, 26) else Icon(icon, label, tint = tint)
+                    }
+                }
+                AnimatedVisibility(
+                    selected,
+                    enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()
+                ) {
+                    Text(label, Modifier.padding(start = 8.dp), color = Color.White,
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private data class Status(val text: String, val time: Date)
+
+@Composable
+private fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
+    val db = FirebaseFirestore.getInstance()
+    var statuses by remember { mutableStateOf(mapOf<String, Status>()) }
+    var editing by remember { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<User?>(null) }
+    var error by remember { mutableStateOf("") }
+    val ids = friends.map { it.id } + myself.id
+
+    DisposableEffect(ids) {
+        val regs = ids.map { id ->
+            db.collection("statuses").document(id).addSnapshotListener { snap, _ ->
+                val text = snap?.getString("text") ?: ""
+                val time = snap?.time("time")
+                // status hanya tampil 24 jam
+                statuses = if (text.isNotBlank() && time != null &&
+                    System.currentTimeMillis() - time.time < 86_400_000
+                ) statuses + (id to Status(text, time)) else statuses - id
+            }
+        }
+        onDispose { regs.forEach { it.remove() } }
+    }
+
+    val mine = statuses[myself.id]
+    val updates = friends.filter { it.id in statuses }.sortedByDescending { statuses[it.id]?.time }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            PersonCard(
+                myself.copy(name = "${myself.name} (Anda)"), mine?.text ?: "Ketuk untuk membuat status",
+                { editing = true }, { editing = true }
+            ) { Icon(Icons.Filled.Edit, "Edit status", tint = Color(0xFF0072FF)) }
+        }
+        item {
+            Text("Update teman", Modifier.padding(16.dp, 12.dp), color = muted, fontWeight = FontWeight.Bold)
+        }
+        if (error.isNotEmpty()) item { Text(error, Modifier.padding(16.dp), color = Color.Red) }
+        if (updates.isEmpty()) item { Text("Belum ada status dari teman.", Modifier.padding(16.dp), color = muted) }
+        items(updates, key = { it.id }) { u ->
+            val status = statuses[u.id] ?: return@items
+            PersonCard(u, status.text, { viewing = u }, { viewing = u }) {
+                Text(format(status.time, "HH:mm"), color = muted, fontSize = 12.sp)
+            }
+        }
+    }
+
+    viewing?.let { u ->
+        AlertDialog(
+            onDismissRequest = { viewing = null },
+            title = { Text(u.name) },
+            text = {
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(gradient).padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(statuses[u.id]?.text ?: "", color = Color.White, fontSize = 22.sp) }
+            },
+            confirmButton = { Button({ viewing = null; onOpen(u) }) { Text("Balas") } },
+            dismissButton = { TextButton({ viewing = null }) { Text("Tutup") } }
+        )
+    }
+
+    if (editing) {
+        var input by remember { mutableStateOf(mine?.text ?: "") }
+        val doc = db.collection("statuses").document(myself.id)
+        fun fail(e: Exception) { error = e.localizedMessage ?: "Gagal" }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Status saya") },
+            text = {
+                OutlinedTextField(input, { input = it.take(200) },
+                    placeholder = { Text("Apa yang sedang Anda pikirkan?") },
+                    supportingText = { Text("Terlihat oleh teman selama 24 jam") }, maxLines = 4)
+            },
+            confirmButton = {
+                Button({
+                    doc.set(mapOf("text" to input.trim(), "time" to FieldValue.serverTimestamp()))
+                        .addOnFailureListener(::fail)
+                    editing = false
+                }, enabled = input.isNotBlank()) { Text("Bagikan") }
+            },
+            dismissButton = {
+                TextButton({
+                    if (mine != null) doc.delete().addOnFailureListener(::fail)
+                    editing = false
+                }) { Text(if (mine != null) "Hapus" else "Batal") }
+            }
+        )
+    }
 }
