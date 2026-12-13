@@ -58,7 +58,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class Status(val text: String, val time: Date, val media: String, val video: Boolean)
+internal data class Status(val text: String, val time: Date, val media: String, val video: Boolean)
 
 private const val DAY = 86_400_000L
 private const val MAX_BYTES = 20 * 1024 * 1024
@@ -157,29 +157,15 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
 
     viewing?.let { u ->
         statuses[u.id]?.let { status ->
-        Dialog({ viewing = null }, DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(Modifier.fillMaxSize().background(Color.Black).padding(16.dp)) {
-                Text(u.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (status.media.isNotEmpty()) StatusMedia(status.media, status.video)
-                    else Text(status.text, color = Color.White, fontSize = 24.sp, textAlign = TextAlign.Center)
-                }
-                if (status.media.isNotEmpty() && status.text.isNotEmpty())
-                    Text(status.text, Modifier.fillMaxWidth(), color = Color.White, textAlign = TextAlign.Center)
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    TextButton({ viewing = null }) { Text("Tutup", color = Color.White) }
-                    if (u.id != myself.id) Button({ viewing = null; onOpen(u) }) { Text("Balas") }
-                    else Button({
-                        viewing = null
-                        doc.delete()
-                        if (status.media.isNotEmpty()) scope.launch(Dispatchers.IO) {
-                            runCatching { deleteMedia(status.media) }
-                        }
-                    }) { Text("Hapus") }
+            StatusViewer(u, myself.id, friends, status, { viewing = null }) {
+                viewing = null
+                doc.delete()
+                if (status.media.isNotEmpty()) scope.launch(Dispatchers.IO) {
+                    runCatching { deleteMedia(status.media) }
                 }
             }
         }
-    } }
+    }
 
     if (editing) AlertDialog(
         onDismissRequest = { if (!busy) editing = false },
@@ -249,7 +235,7 @@ private fun StatusCard(
     }
 }
 
-private fun download(context: Context, url: String): File {
+internal fun download(context: Context, url: String): File {
     val target = File(context.cacheDir, "status_" + url.substringAfterLast('/'))
     if (!target.exists()) {
         // file sementara unik agar kartu dan penampil tidak saling menimpa
@@ -258,32 +244,6 @@ private fun download(context: Context, url: String): File {
         part.renameTo(target)
     }
     return target
-}
-
-@Composable
-private fun StatusMedia(url: String, video: Boolean) {
-    val context = LocalContext.current
-    var file by remember(url) { mutableStateOf<File?>(null) }
-    var failed by remember(url) { mutableStateOf(false) }
-    LaunchedEffect(url) {
-        withContext(Dispatchers.IO) {
-            runCatching { download(context, url) }
-        }.onSuccess { file = it }.onFailure { failed = true }
-    }
-    val ready = file
-    if (failed) Text("Status tidak bisa dimuat", color = Color.White)
-    else if (ready == null) CircularProgressIndicator()
-    else if (video) AndroidView({ ctx ->
-        VideoView(ctx).apply {
-            setMediaController(MediaController(ctx).also { it.setAnchorView(this) })
-            setVideoPath(ready.path)
-            start()
-        }
-    }, Modifier.fillMaxWidth())
-    else {
-        val image = remember(ready) { BitmapFactory.decodeFile(ready.path)?.asImageBitmap() }
-        if (image != null) Image(image, null, Modifier.fillMaxSize())
-    }
 }
 
 private fun idToken(): String {
