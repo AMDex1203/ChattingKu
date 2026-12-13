@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
+import java.util.concurrent.TimeUnit
 import androidx.compose.runtime.*
 import androidx.core.app.NotificationCompat
 import com.google.firebase.auth.FirebaseAuth
@@ -92,13 +94,16 @@ class PushService : FirebaseMessagingService() {
         val from = data["from"] ?: return
         if (data["to"] != me) return // pesan untuk akun lain di HP ini
 
-        FirebaseFirestore.getInstance().collection("chats")
+        val delivered = FirebaseFirestore.getInstance().collection("chats")
             .document(listOf(me, from).sorted().joinToString("_"))
             .collection("state").document(me)
             .set(mapOf("deliveredAt" to FieldValue.serverTimestamp()), SetOptions.merge())
 
-        if (NotifyService.appVisible && NotifyService.openChatWith == from) return
-        show(this, from, data["name"] ?: "Pesan baru", data["text"] ?: "")
+        if (!NotifyService.appVisible || NotifyService.openChatWith != from)
+            show(this, from, data["name"] ?: "Pesan baru", data["text"] ?: "")
+
+        // Tunggu sampai centang 2 tersimpan sebelum proses ditutup sistem
+        runCatching { Tasks.await(delivered, 8, TimeUnit.SECONDS) }
     }
 
     private fun show(context: Context, from: String, name: String, text: String) {
