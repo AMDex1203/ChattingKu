@@ -1,6 +1,16 @@
 package com.chattingku
 
 import android.content.Context
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import android.media.MediaMetadataRetriever
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -48,13 +58,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class Status(val text: String, val time: Date, val media: String, val video: Boolean) {
-    val preview get() = when {
-        media.isEmpty() -> text
-        video -> "🎥 ${text.ifEmpty { "Video" }}"
-        else -> "📷 ${text.ifEmpty { "Foto" }}"
-    }
-}
+private data class Status(val text: String, val time: Date, val media: String, val video: Boolean)
 
 private const val DAY = 86_400_000L
 private const val MAX_BYTES = 20 * 1024 * 1024
@@ -123,26 +127,32 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            PersonCard(
-                myself.copy(name = "${myself.name} (Anda)"), mine?.preview ?: "Ketuk untuk membuat status",
-                { if (mine != null) viewing = myself else editing = true },
-                { if (mine != null) viewing = myself else editing = true }
-            ) {
-                IconButton({ input = ""; picked = null; error = ""; editing = true }) {
-                    Icon(Icons.Filled.Edit, "Buat status", tint = Color(0xFF0072FF))
-                }
+    val seenStore = remember { context.getSharedPreferences("status_seen", Context.MODE_PRIVATE) }
+    var seen by remember { mutableStateOf(seenStore.all.keys.toSet()) }
+    fun view(u: User) {
+        statuses[u.id]?.let {
+            val key = "${u.id}_${it.time.time}"
+            seenStore.edit().putBoolean(key, true).apply()
+            seen = seen + key
+        }
+        viewing = u
+    }
+    fun create() { input = ""; picked = null; error = ""; editing = true }
+
+    Column(Modifier.fillMaxSize()) {
+        Text("Status", Modifier.padding(16.dp, 14.dp, 16.dp, 10.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                StatusCard(myself, mine, if (mine == null) "Tambah status" else "Status saya",
+                    seen = true, onAdd = ::create) { if (mine != null) view(myself) else create() }
+            }
+            items(updates, key = { it.id }) { u ->
+                val status = statuses[u.id] ?: return@items
+                StatusCard(u, status, u.name, "${u.id}_${status.time.time}" in seen) { view(u) }
             }
         }
-        item { Text("Update teman", Modifier.padding(16.dp, 12.dp), fontWeight = FontWeight.Bold) }
-        if (updates.isEmpty()) item { Text("Belum ada status dari teman.", Modifier.padding(16.dp)) }
-        items(updates, key = { it.id }) { u ->
-            val status = statuses[u.id] ?: return@items
-            PersonCard(u, status.preview, { viewing = u }, { viewing = u }) {
-                Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(status.time), fontSize = 12.sp)
-            }
-        }
+        if (updates.isEmpty()) Text("Belum ada status dari teman.", Modifier.padding(16.dp))
     }
 
     viewing?.let { u ->
@@ -194,21 +204,70 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
 }
 
 @Composable
+private fun StatusCard(
+    user: User, status: Status?, label: String, seen: Boolean,
+    onAdd: (() -> Unit)? = null, onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var thumb by remember(status?.media) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(status?.media) {
+        val url = status?.media.orEmpty()
+        if (url.isNotEmpty()) thumb = withContext(Dispatchers.IO) {
+            runCatching {
+                val file = download(context, url)
+                if (status?.video == true) MediaMetadataRetriever().run {
+                    try { setDataSource(file.path); frameAtTime } finally { release() }
+                } else BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 3 })
+            }.getOrNull()
+        }
+    }
+    val back = if (status == null) Brush.verticalGradient(listOf(Color.White, Color(0xFFE3ECF7)))
+        else Brush.verticalGradient(listOf(Color(0xFF00B4FF), Color(0xFF6A5BFF)))
+    Box(Modifier.size(108.dp, 180.dp).clip(RoundedCornerShape(20.dp)).background(back).clickable(onClick = onClick)) {
+        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        if (status != null) {
+            if (status.media.isEmpty()) Text(status.text, Modifier.align(Alignment.Center).padding(8.dp),
+                color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 4)
+            Box(Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
+        }
+        // cincin hijau = belum dilihat, abu-abu = sudah
+        Box(Modifier.align(if (status == null) Alignment.Center else Alignment.TopStart).padding(8.dp)) {
+            Box(
+                if (status == null) Modifier
+                else Modifier.border(2.5.dp, if (seen) Color.LightGray else Color(0xFF25D366), CircleShape).padding(4.dp)
+            ) { Avatar(user, if (status == null) 56 else 38) }
+            if (onAdd != null) Box(
+                Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
+                    .background(Color(0xFF25D366)).clickable(onClick = onAdd),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Filled.Add, "Tambah status", Modifier.size(18.dp), Color.White) }
+        }
+        Text(label, Modifier.align(Alignment.BottomStart).padding(10.dp),
+            color = if (status == null) Color.Black else Color.White,
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+    }
+}
+
+private fun download(context: Context, url: String): File {
+    val target = File(context.cacheDir, "status_" + url.substringAfterLast('/'))
+    if (!target.exists()) {
+        // file sementara unik agar kartu dan penampil tidak saling menimpa
+        val part = File.createTempFile("status_", ".part", context.cacheDir)
+        URL(url).openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        part.renameTo(target)
+    }
+    return target
+}
+
+@Composable
 private fun StatusMedia(url: String, video: Boolean) {
     val context = LocalContext.current
     var file by remember(url) { mutableStateOf<File?>(null) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
         withContext(Dispatchers.IO) {
-            runCatching {
-                val target = File(context.cacheDir, "status_" + url.substringAfterLast('/'))
-                if (!target.exists()) {
-                    val part = File(target.path + ".part")
-                    URL(url).openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
-                    part.renameTo(target)
-                }
-                target
-            }
+            runCatching { download(context, url) }
         }.onSuccess { file = it }.onFailure { failed = true }
     }
     val ready = file

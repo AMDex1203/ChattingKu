@@ -73,7 +73,7 @@ private val gradient = Brush.linearGradient(
 )
 private val pageColor = Color(0xFFF3F6FC)
 private val muted = Color(0xFF6B7280)
-private const val DEFAULT_ABOUT = "Hai, saya pakai ChattingKu"
+const val DEFAULT_ABOUT = "Hai, saya pakai ChattingKu"
 private val tabs = listOf(
     Icons.Filled.Home to "Beranda", Icons.Filled.AddCircle to "Tambah",
     Icons.Filled.Star to "Status", Icons.Filled.Person to "Profil"
@@ -191,7 +191,6 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                         0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", {
                     Column {
                         UpdateRow()
-                        if (friends.isNotEmpty()) FriendStrip(friends) { selectedId = it }
                         Text("Pesan", Modifier.padding(16.dp, 8.dp), fontWeight = FontWeight.Bold)
                     }
                 }) { u ->
@@ -220,6 +219,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 }
             }
         }
+        if (lastTab == 0) FriendButton(friends, onOpen) { selectedId = it }
         val selected = users.firstOrNull { it.id == selectedId }
         DetailSheet(selected, selected?.let { friendSince[it.id] }, selected?.id in friendSince,
             onClose = { selectedId = null },
@@ -547,28 +547,6 @@ private fun Modifier.wallpaper() = this
             }
         }
     }
-
-@Composable
-private fun FriendStrip(friends: List<User>, onDetail: (String) -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(16.dp, 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        items(friends, key = { it.id }) { u ->
-            Column(
-                Modifier.width(64.dp).clickable { onDetail(u.id) },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(Modifier.clip(CircleShape).background(gradient).padding(2.dp)) { Avatar(u, 56) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(u.name, Modifier.weight(1f, fill = false), fontSize = 12.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                    VerifiedBadge(u.id)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun AddFriend(
