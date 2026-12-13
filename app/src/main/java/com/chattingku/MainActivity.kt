@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        createMessageChannel(this)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF0288D1))) {
                 App()

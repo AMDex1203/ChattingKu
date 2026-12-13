@@ -6,6 +6,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import com.google.firebase.FirebaseApp
 import androidx.compose.runtime.*
 import androidx.core.app.NotificationCompat
 import com.google.firebase.auth.FirebaseAuth
@@ -30,6 +34,19 @@ object NotifyService {
 
 private fun saveToken(uid: String, token: String) {
     FirebaseFirestore.getInstance().collection("tokens").document(uid).set(mapOf("token" to token))
+        .addOnFailureListener { toast("Token notifikasi gagal disimpan: ${it.message}") }
+}
+
+private fun toast(text: String) {
+    Handler(Looper.getMainLooper()).post {
+        Toast.makeText(FirebaseApp.getInstance().applicationContext, text, Toast.LENGTH_LONG).show()
+    }
+}
+
+fun createMessageChannel(context: Context) {
+    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java)
+        .createNotificationChannel(
+            NotificationChannel("chat_messages", "Pesan baru", NotificationManager.IMPORTANCE_HIGH))
 }
 
 @Composable
@@ -53,9 +70,13 @@ fun sendPush(chatId: String, messageId: String) {
                 conn.setRequestProperty("Content-Type", "application/json")
                 val body = JSONObject().put("chatId", chatId).put("messageId", messageId)
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
-                conn.responseCode
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    val detail = conn.errorStream?.bufferedReader()?.readText()?.take(100) ?: ""
+                    toast("Notifikasi gagal ($code): $detail")
+                }
                 conn.disconnect()
-            }
+            }.onFailure { toast("Notifikasi gagal: ${it.message}") }
         }
     }
 }
@@ -82,16 +103,13 @@ class PushService : FirebaseMessagingService() {
 
     private fun show(context: Context, from: String, name: String, text: String) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(
-                NotificationChannel("messages", "Pesan baru", NotificationManager.IMPORTANCE_HIGH))
-        }
+        createMessageChannel(context)
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, "messages")
+        val notification = NotificationCompat.Builder(context, "chat_messages")
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(name)
             .setContentText(text)

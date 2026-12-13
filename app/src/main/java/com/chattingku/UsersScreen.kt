@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Search
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -317,9 +318,6 @@ private fun PersonCard(
                     lead()
                     Text(subtitle, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!online) lastOnlineText(user, now)?.let {
-                    Text(it, color = muted.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
-                }
             }
             trailing()
         }
@@ -358,6 +356,9 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     var otherRead by remember(other) { mutableStateOf(0L) }
     DisposableEffect(other) {
         val chat = FirebaseFirestore.getInstance().collection("chats")
+        FirebaseFirestore.getInstance().collection("chats")
+            .document(listOf(me, other).sorted().joinToString("_")).collection("state").document(me)
+            .set(mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), SetOptions.merge())
             .document(listOf(me, other).sorted().joinToString("_"))
         val a = chat.collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(50)
             .addSnapshotListener { snap, _ -> if (snap != null) docs = snap.documents }
@@ -613,41 +614,63 @@ private fun AddFriend(
     }
 
     val requests = users.filter { it.id in requestIds }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val context = LocalContext.current
+    val card = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+        .clip(RoundedCornerShape(20.dp)).background(Color.White)
+    LazyColumn(Modifier.fillMaxSize().background(pageColor)) {
         item {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    if (myUsername.isEmpty()) "Buat username di menu Profil agar teman bisa mencari Anda."
-                    else "Username Anda: @$myUsername", color = muted
-                )
-                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Cari username teman") }, prefix = { Text("@") },
-                    singleLine = true, shape = RoundedCornerShape(16.dp))
-                Button(::search, Modifier.fillMaxWidth()) { Text("Cari") }
-                if (message.isNotEmpty()) Text(message, color = muted)
+            Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp))
+                .background(gradient).padding(20.dp)) {
+                Text("Tambah teman", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(if (myUsername.isEmpty()) "Buat username di menu Profil agar teman bisa mencari Anda."
+                    else "Username Anda: @$myUsername", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp)
+                if (myUsername.isNotEmpty()) TextButton({
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "Tambahkan saya di ChattingKu: @$myUsername")
+                    context.startActivity(Intent.createChooser(send, "Bagikan username"))
+                }, contentPadding = PaddingValues(0.dp)) {
+                    Icon(Icons.Filled.Share, null, Modifier.size(16.dp), Color.White)
+                    Text("  Bagikan username", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
             }
+        }
+        item {
+            Row(card.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(input, { input = it }, Modifier.weight(1f),
+                    placeholder = { Text("Cari username") }, prefix = { Text("@") },
+                    singleLine = true, shape = RoundedCornerShape(50))
+                Box(Modifier.padding(start = 10.dp).size(52.dp).clip(CircleShape).background(gradient)
+                    .clickable(onClick = ::search), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Search, "Cari", tint = Color.White)
+                }
+            }
+            if (message.isNotEmpty()) Text(message, Modifier.padding(24.dp, 4.dp), color = muted)
         }
         users.firstOrNull { it.id == foundId }?.let { u ->
             item {
-                PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onDetail(u.id) }) {
-                    when {
-                        u.id in friendIds -> Text("Teman", color = muted)
-                        u.id in requestIds -> Button({ onAccept(u.id) }) { Text("Terima") }
-                        sent -> Text("Menunggu konfirmasi", color = muted, fontSize = 12.sp)
-                        else -> Button({ onSend(u.id) }) { Text("Minta Berteman") }
+                Column(card) {
+                    PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onDetail(u.id) }) {
+                        when {
+                            u.id in friendIds -> Text("Teman", color = muted)
+                            u.id in requestIds -> Button({ onAccept(u.id) }) { Text("Terima") }
+                            sent -> Text("Menunggu", color = muted, fontSize = 12.sp)
+                            else -> Button({ onSend(u.id) }) { Text("Tambah") }
+                        }
                     }
                 }
             }
         }
         item {
-            Text("Permintaan pertemanan (${requests.size})", Modifier.padding(16.dp, 8.dp),
+            Text("Permintaan pertemanan (${requests.size})", Modifier.padding(20.dp, 12.dp),
                 fontWeight = FontWeight.Bold)
+            if (requests.isEmpty()) Text("Belum ada permintaan masuk.", Modifier.padding(horizontal = 20.dp), color = muted)
         }
         items(requests, key = { it.id }) { u ->
-            PersonCard(u, "Ingin berteman", { onDetail(u.id) }, { onDetail(u.id) }) {
-                Row {
-                    TextButton({ onReject(u.id) }) { Text("Tolak") }
-                    Button({ onAccept(u.id) }) { Text("Terima") }
+            Column(card.padding(bottom = 8.dp)) {
+                PersonCard(u, "Ingin berteman", { onDetail(u.id) }, { onDetail(u.id) })
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ onReject(u.id) }, Modifier.weight(1f)) { Text("Tolak") }
+                    Button({ onAccept(u.id) }, Modifier.weight(1f)) { Text("Terima") }
                 }
             }
         }

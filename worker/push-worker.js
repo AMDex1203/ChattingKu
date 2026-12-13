@@ -69,13 +69,17 @@ export default {
       body: JSON.stringify({
         message: {
           token: device.fields.token.stringValue,
+          notification: {
+            title: sender?.fields?.name?.stringValue || 'Pesan baru',
+            body: (message.fields.text?.stringValue || '').slice(0, 200),
+          },
           data: {
             to,
             from: uid,
             name: sender?.fields?.name?.stringValue || 'Pesan baru',
             text: (message.fields.text?.stringValue || '').slice(0, 200),
           },
-          android: { priority: 'HIGH' },
+          android: { priority: 'HIGH', notification: { channel_id: 'chat_messages', tag: uid } },
         },
       }),
     });

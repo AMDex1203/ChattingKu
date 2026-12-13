@@ -198,7 +198,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            VerifiedBadge(partner.id, Color(0xFF7DF9FF))
+                            VerifiedBadge(partner.id, Color.White)
                         }
                         Text(when {
                                 typing -> "sedang mengetik..."
