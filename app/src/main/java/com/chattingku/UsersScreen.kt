@@ -2,6 +2,15 @@
 
 package com.chattingku
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import com.google.firebase.firestore.SetOptions
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -69,9 +78,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     DisposableEffect(me) {
         val a = db.collection("users").addSnapshotListener { snap, e ->
             if (e != null) error = e.localizedMessage ?: "Gagal memuat"
-            if (snap != null) users = snap.documents.map {
-                User(it.id, it.getString("name") ?: "Tanpa nama", it.getString("about") ?: "")
-            }.sortedBy { it.name.lowercase() }
+            if (snap != null) users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
         }
         val b = db.collection("users").document(me).collection("friends")
             .addSnapshotListener { snap, e ->
@@ -116,7 +123,8 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
             }
         }
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).clipToBounds()) {
+        Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().background(gradient).statusBarsPadding()
                     .height(60.dp).padding(start = 16.dp, end = 8.dp),
@@ -139,31 +147,35 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                         "Cari", tint = Color.White)
                 }
                 Box(Modifier.padding(horizontal = 6.dp).clip(CircleShape).background(Color.White)
-                    .clickable { lastTab = 3 }.padding(1.5.dp)) { Avatar(myself.name, 34) }
+                    .clickable { lastTab = 3 }.padding(1.5.dp)) { Avatar(myself, 34) }
             }
             if (error.isNotEmpty()) Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
             AnimatedContent(
                 targetState = lastTab,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (slideInHorizontally(tween(320)) { it * dir } + fadeIn(tween(320))) togetherWith
-                        (slideOutHorizontally(tween(320)) { -it * dir } + fadeOut(tween(320)))
+                    // layar lama hilang dulu, baru layar baru muncul
+                    fadeIn(tween(180, delayMillis = 90)) togetherWith fadeOut(tween(90)) using null
                 },
                 label = "tab"
             ) { tab ->
                 Column(Modifier.fillMaxSize()) {
                     when (tab) {
                         0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", { UpdateRow() }) { u ->
-                            val (text, date) = lastMessage(me, u.id)
-                            PersonCard(u, text, { selectedId = u.id }, { onOpen(u) }) {
-                                if (date != null) Text(
-                                    format(date, if (format(date, "ddMMyy") == format(Date(), "ddMMyy")) "HH:mm" else "dd/MM"),
-                                    color = muted, fontSize = 12.sp
-                                )
+                            val info = chatInfo(me, u.id)
+                    PersonCard(u, info.text, { selectedId = u.id }, { onOpen(u) }) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            info.date?.let {
+                                val today = format(it, "ddMMyy") == format(Date(), "ddMMyy")
+                                Text(format(it, if (today) "HH:mm" else "dd/MM"), color = muted, fontSize = 12.sp)
+                            }
+                            if (info.unread > 0) Badge(containerColor = Color(0xFFE53935), contentColor = Color.White) {
+                                Text(if (info.unread >= 50) "50+" else "${info.unread}")
                             }
                         }
-                        1 -> PeopleList("Pengguna", users.filter { it.id != me && matches(it) }, "Pengguna tidak ditemukan") { u ->
+                    }
+                }
+                1 -> PeopleList("Pengguna", users.filter { it.id != me && matches(it) }, "Pengguna tidak ditemukan") { u ->
                             PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { selectedId = u.id }, { selectedId = u.id }) {
                                 val added = u.id in friendSince
                                 Button({ addFriend(u.id) }, enabled = !added) { Text(if (added) "Teman" else "Tambah") }
@@ -175,29 +187,47 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 }
             }
         }
+        val selected = users.firstOrNull { it.id == selectedId }
+        DetailSheet(selected, selected?.let { friendSince[it.id] }, selected?.id in friendSince,
+            onClose = { selectedId = null },
+            onAction = { u ->
+                if (u.id in friendSince) {
+                    selectedId = null
+                    onOpen(u)
+                } else addFriend(u.id)
+            })
+        }
     }
+}
 
-    users.firstOrNull { it.id == selectedId }?.let { u ->
-        val isFriend = u.id in friendSince
-        ModalBottomSheet(onDismissRequest = { selectedId = null }, containerColor = Color.White) {
+@Composable
+private fun BoxScope.DetailSheet(
+    user: User?, since: Date?, isFriend: Boolean, onClose: () -> Unit, onAction: (User) -> Unit
+) {
+    var shown by remember { mutableStateOf(user) }
+    if (user != null) shown = user
+    BackHandler(user != null, onClose)
+    AnimatedVisibility(user != null, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
+            .pointerInput(Unit) { detectTapGestures { onClose() } })
+    }
+    AnimatedVisibility(
+        user != null, Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically { it }, exit = slideOutVertically { it }
+    ) {
+        shown?.let { u ->
             Column(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(Color.White).pointerInput(Unit) { detectTapGestures {} }.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Avatar(u.name, 96)
+                Avatar(u, 96)
                 Text(u.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 InfoCard("About", u.about.ifBlank { DEFAULT_ABOUT })
-                InfoCard("Status pertemanan", when {
-                    !isFriend -> "Belum berteman"
-                    else -> friendSince[u.id]?.let { "Berteman sejak " + format(it, "d MMMM yyyy") } ?: "Teman"
-                })
-                Button({
-                    if (isFriend) {
-                        selectedId = null
-                        onOpen(u)
-                    } else addFriend(u.id)
-                }, Modifier.fillMaxWidth().height(50.dp)) {
+                InfoCard("Status pertemanan", if (!isFriend) "Belum berteman"
+                    else since?.let { "Berteman sejak " + format(it, "d MMMM yyyy") } ?: "Teman")
+                Button({ onAction(u) }, Modifier.fillMaxWidth().height(50.dp)) {
                     Text(if (isFriend) "Kirim Pesan" else "Tambah Teman")
                 }
             }
@@ -218,14 +248,6 @@ private fun PeopleList(
 }
 
 @Composable
-private fun Avatar(name: String, size: Int) {
-    Box(Modifier.size(size.dp).clip(CircleShape).background(gradient), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), color = Color.White, fontSize = (size / 2.5).sp,
-            fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
 private fun PersonCard(
     user: User, subtitle: String, onAvatar: () -> Unit, onClick: () -> Unit,
     trailing: @Composable () -> Unit = {}
@@ -235,7 +257,13 @@ private fun PersonCard(
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user.name, 50) }
+            Box {
+                Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user, 50) }
+                if (rememberOnline(user)) Box(
+                    Modifier.align(Alignment.BottomEnd).size(14.dp).clip(CircleShape)
+                        .background(Color.White).padding(2.dp).clip(CircleShape).background(Color(0xFF22C55E))
+                )
+            }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(user.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -255,20 +283,35 @@ private fun InfoCard(label: String, value: String) {
     }
 }
 
+private data class ChatInfo(val text: String, val date: Date?, val unread: Int)
+
 @Composable
-private fun lastMessage(me: String, other: String): Pair<String, Date?> {
-    var last by remember(other) { mutableStateOf<Pair<String, Date?>>("Mulai chat" to null) }
+private fun chatInfo(me: String, other: String): ChatInfo {
+    var docs by remember(other) { mutableStateOf(listOf<DocumentSnapshot>()) }
+    var readAt by remember(other) { mutableStateOf<Long?>(null) }
     DisposableEffect(other) {
-        val chatId = listOf(me, other).sorted().joinToString("_")
-        val reg = FirebaseFirestore.getInstance().collection("chats").document(chatId)
-            .collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(1)
-            .addSnapshotListener { snap, _ ->
-                snap?.documents?.firstOrNull()?.let { val text = if (it.getBoolean("deleted") == true) "Pesan dihapus" else it.getString("text") ?: ""
-                    last = text to it.time("time") }
-            }
-        onDispose { reg.remove() }
+        val chat = FirebaseFirestore.getInstance().collection("chats")
+            .document(listOf(me, other).sorted().joinToString("_"))
+        val a = chat.collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(50)
+            .addSnapshotListener { snap, _ -> if (snap != null) docs = snap.documents }
+        val b = chat.collection("state").document(me).addSnapshotListener { snap, _ ->
+            if (snap != null) readAt = snap.time("readAt")?.time ?: 0L
+        }
+        onDispose { a.remove(); b.remove() }
     }
-    return last
+    val last = docs.firstOrNull()
+    val text = when {
+        last == null -> "Mulai chat"
+        last.getBoolean("deleted") == true -> "Pesan dihapus"
+        else -> last.getString("text") ?: ""
+    }
+    val unread = readAt?.let { read ->
+        docs.count {
+            it.getString("senderId") == other && it.getBoolean("deleted") != true &&
+                (it.time("time")?.time ?: 0L) > read
+        }
+    } ?: 0
+    return ChatInfo(text, last?.time("time"), unread)
 }
 
 @Composable
@@ -289,21 +332,37 @@ private fun Profile(user: User) {
     var name by remember(user.name) { mutableStateOf(user.name) }
     var about by remember(user.about) { mutableStateOf(user.about) }
     var status by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val doc = FirebaseFirestore.getInstance().collection("users").document(user.id)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val photo = encodePhoto(context, uri)
+            if (photo == null) status = "Foto tidak bisa dibaca"
+            else doc.set(mapOf("photo" to photo), SetOptions.merge())
+                .addOnSuccessListener { status = "Foto diperbarui" }
+                .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
+        }
+    }
+    val email = FirebaseAuth.getInstance().currentUser?.email ?: ""
+    val local = email.substringBefore('@')
+    val masked = local.take((local.length - 1).coerceIn(1, 5)) + "***@" + email.substringAfter('@')
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Avatar(user.name, 96)
-        Text(FirebaseAuth.getInstance().currentUser?.email ?: "", color = muted)
+        Avatar(user, 96)
+        TextButton({
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) { Text("Ganti foto profil") }
+        Text(masked, color = muted)
         OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(),
             label = { Text("Nama") }, singleLine = true, shape = RoundedCornerShape(16.dp))
         OutlinedTextField(about, { about = it.take(140) }, Modifier.fillMaxWidth(),
             label = { Text("About") }, placeholder = { Text(DEFAULT_ABOUT) },
             supportingText = { Text("${about.length}/140") }, maxLines = 3, shape = RoundedCornerShape(16.dp))
         Button({
-            FirebaseFirestore.getInstance().collection("users").document(user.id)
-                .set(mapOf("name" to name.trim(), "about" to about.trim()))
+            doc.set(mapOf("name" to name.trim(), "about" to about.trim()), SetOptions.merge())
                 .addOnSuccessListener { status = "Tersimpan" }
                 .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
         }, Modifier.fillMaxWidth().height(50.dp), enabled = name.isNotBlank()) { Text("Simpan") }

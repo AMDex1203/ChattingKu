@@ -18,7 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import com.google.firebase.auth.FirebaseAuth
 
-data class User(val id: String, val name: String, val about: String = "")
+data class User(val id: String, val name: String, val about: String = "",
+    val photo: String = "", val lastSeen: Long = 0)
 
 class MainActivity : ComponentActivity() {
     override fun onStart() {
@@ -68,6 +69,8 @@ fun App() {
         if (uid != null) ContextCompat.startForegroundService(context, service)
         else context.stopService(service)
     }
+
+    uid?.let { Presence(it) }
 
     val me = uid
     val other = partner

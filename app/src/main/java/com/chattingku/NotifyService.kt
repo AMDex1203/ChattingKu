@@ -53,6 +53,7 @@ class NotifyService : Service() {
 
     private fun watch(me: String, friend: String): ListenerRegistration {
         var baseline: Long? = null
+        var delivered = 0L
         val chatId = listOf(me, friend).sorted().joinToString("_")
         return FirebaseFirestore.getInstance().collection("chats").document(chatId)
             .collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(1)
@@ -60,6 +61,12 @@ class NotifyService : Service() {
                 if (snap == null) return@addSnapshotListener
                 val doc = snap.documents.firstOrNull()
                 val time = doc?.getTimestamp("time")?.toDate()?.time ?: 0L
+                if (doc != null && !snap.metadata.isFromCache && doc.getString("senderId") == friend && time > delivered) {
+                    delivered = time
+                    FirebaseFirestore.getInstance().collection("chats").document(chatId)
+                        .collection("state").document(me)
+                        .set(mapOf("deliveredAt" to doc.getTimestamp("time")), SetOptions.merge())
+                }
                 val last = baseline
                 if (last == null) {
                     if (!snap.metadata.isFromCache) baseline = time

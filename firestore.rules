@@ -10,6 +10,10 @@ service cloud.firestore {
       allow create, update, delete: if request.auth != null
         && (request.auth.uid == uid || request.auth.uid == friendId);
     }
+    match /chats/{chatId}/state/{uid} {
+      allow read: if request.auth != null && request.auth.uid in chatId.split('_');
+      allow write: if request.auth != null && request.auth.uid == uid && uid in chatId.split('_');
+    }
     match /chats/{chatId}/messages/{messageId} {
       allow read: if request.auth != null && request.auth.uid in chatId.split('_');
       allow create: if request.auth != null
@@ -17,6 +21,12 @@ service cloud.firestore {
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text is string
         && request.resource.data.text.size() <= 1000;
+      allow update: if request.auth != null
+        && request.auth.uid in chatId.split('_')
+        && resource.data.senderId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'deleted', 'replyId'])
+        && request.resource.data.deleted == true
+        && request.resource.data.text == '';
     }
   }
 }

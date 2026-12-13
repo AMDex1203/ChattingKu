@@ -2,6 +2,13 @@
 
 package com.chattingku
 
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,6 +88,51 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var toDelete by remember { mutableStateOf<Message?>(null) }
     val list = rememberLazyListState()
+    val db = FirebaseFirestore.getInstance()
+    val states = remember(chatId) { db.collection("chats").document(chatId).collection("state") }
+    var live by remember { mutableStateOf(partner) }
+    var deliveredAt by remember { mutableStateOf(0L) }
+    var readAt by remember { mutableStateOf(0L) }
+    var typingAt by remember { mutableStateOf(0L) }
+    var typing by remember { mutableStateOf(false) }
+    var sentTyping by remember { mutableStateOf(0L) }
+    val online = rememberOnline(live)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    fun setTyping(on: Boolean) {
+        states.document(me).set(
+            mapOf("typingAt" to if (on) FieldValue.serverTimestamp() else null), SetOptions.merge()
+        )
+        sentTyping = if (on) System.currentTimeMillis() else 0L
+    }
+
+    DisposableEffect(chatId) {
+        val a = db.collection("users").document(partner.id)
+            .addSnapshotListener { snap, _ -> if (snap != null && snap.exists()) live = snap.toUser() }
+        val b = states.document(partner.id).addSnapshotListener { snap, _ ->
+            deliveredAt = snap?.getTimestamp("deliveredAt")?.toDate()?.time ?: 0L
+            readAt = snap?.getTimestamp("readAt")?.toDate()?.time ?: 0L
+            typingAt = snap?.getTimestamp("typingAt")?.toDate()?.time ?: 0L
+        }
+        onDispose {
+            a.remove()
+            b.remove()
+            setTyping(false)
+        }
+    }
+    LaunchedEffect(typingAt) {
+        typing = typingAt > 0 && System.currentTimeMillis() - typingAt < 30_000
+        delay(6000)
+        typing = false
+    }
+    // Tandai dibaca hanya saat chat benar-benar tampil
+    LaunchedEffect(messages) {
+        val last = messages.firstOrNull { it.senderId == partner.id } ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val time = Timestamp(last.time)
+            states.document(me).set(mapOf("readAt" to time, "deliveredAt" to time), SetOptions.merge())
+        }
+    }
 
     DisposableEffect(chatId) {
         NotifyService.openChatWith = partner.id
@@ -120,6 +172,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         ref.add(data).addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
         replyTo = null
+        setTyping(false)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -136,15 +189,15 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     IconButton(onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
                     }
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White),
-                        contentAlignment = Alignment.Center) {
-                        Text(partner.name.take(1).uppercase(), color = Color(0xFF0072FF),
-                            fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    }
+                    Avatar(live, 44)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(partner.about.ifBlank { "Hai, saya pakai ChattingKu" },
+                        Text(when {
+                                typing -> "sedang mengetik..."
+                                online -> "online"
+                                else -> live.about.ifBlank { "Hai, saya pakai ChattingKu" }
+                            },
                             color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -169,7 +222,11 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextField(
-                            text, { text = it.take(1000) }, Modifier.weight(1f),
+                            text, {
+                                text = it.take(1000)
+                                if (text.isBlank()) setTyping(false)
+                                else if (System.currentTimeMillis() - sentTyping > 3000) setTyping(true)
+                            }, Modifier.weight(1f),
                             placeholder = { Text("Tulis pesan") }, maxLines = 4,
                             shape = RoundedCornerShape(28.dp),
                             colors = TextFieldDefaults.colors(
@@ -204,6 +261,11 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         }
                         Bubble(
                             msg, mine = msg.senderId == me,
+                            status = when {
+                                msg.time.time <= readAt -> 2
+                                msg.time.time <= deliveredAt -> 1
+                                else -> 0
+                            },
                             quote = msg.replyId?.let { id ->
                                 val original = messages.firstOrNull { it.id == id }
                                 (original?.let(::author) ?: "Balasan") to preview(original)
@@ -237,7 +299,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 
 @Composable
 private fun Bubble(
-    msg: Message, mine: Boolean, quote: Pair<String, String>?,
+    msg: Message, mine: Boolean, status: Int, quote: Pair<String, String>?,
     onReply: () -> Unit, onDelete: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -269,8 +331,18 @@ private fun Bubble(
                 }
                 Text(if (msg.deleted) "Pesan telah dihapus" else msg.text,
                     color = if (msg.deleted) faded else content)
-                Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp,
-                    modifier = Modifier.align(Alignment.End))
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp)
+                    if (mine && !msg.deleted) {
+                        // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
+                        val tint = if (status == 2) Color(0xFF7DF9FF) else faded
+                        Box(Modifier.padding(start = 4.dp).width(20.dp)) {
+                            Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
+                            if (status > 0) Icon(Icons.Filled.Check, null,
+                                Modifier.padding(start = 5.dp).size(14.dp), tint)
+                        }
+                    }
+                }
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Balas") }, onClick = { menu = false; onReply() })
