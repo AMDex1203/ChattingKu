@@ -96,7 +96,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     }
 
     Scaffold(
-        containerColor = pageColor,
+        containerColor = Color.White,
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 tabs.forEachIndexed { i, (icon, label) ->
@@ -154,7 +154,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
             ) { tab ->
                 Column(Modifier.fillMaxSize()) {
                     when (tab) {
-                        0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.") { u ->
+                        0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", { UpdateRow() }) { u ->
                             val (text, date) = lastMessage(me, u.id)
                             PersonCard(u, text, { selectedId = u.id }, { onOpen(u) }) {
                                 if (date != null) Text(
@@ -206,13 +206,13 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
 }
 
 @Composable
-private fun PeopleList(title: String, list: List<User>, empty: String, row: @Composable (User) -> Unit) {
-    LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item { Text("$title (${list.size})", color = muted, fontWeight = FontWeight.SemiBold) }
-        if (list.isEmpty()) item { Text(empty, Modifier.padding(vertical = 16.dp), color = muted) }
+private fun PeopleList(
+    title: String, list: List<User>, empty: String,
+    header: @Composable () -> Unit = {}, row: @Composable (User) -> Unit
+) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { header() }
+        if (list.isEmpty()) item { Text(empty, Modifier.padding(16.dp), color = muted) }
         items(list, key = { it.id }) { row(it) }
     }
 }
@@ -230,20 +230,20 @@ private fun PersonCard(
     user: User, subtitle: String, onAvatar: () -> Unit, onClick: () -> Unit,
     trailing: @Composable () -> Unit = {}
 ) {
-    Card(
-        Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(2.dp)
-    ) {
-        Row(Modifier.clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user.name, 52) }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user.name, 50) }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(user.name, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                Text(user.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             trailing()
         }
+        HorizontalDivider(Modifier.padding(start = 80.dp), color = Color(0xFFEDEFF3))
     }
 }
 
@@ -274,7 +274,7 @@ private fun lastMessage(me: String, other: String): Pair<String, Date?> {
 @Composable
 private fun Contacts(friends: List<User>, onDetail: (String) -> Unit, onOpen: (User) -> Unit) {
     var page by remember { mutableStateOf(0) }
-    TabRow(selectedTabIndex = page, containerColor = pageColor) {
+    TabRow(selectedTabIndex = page, containerColor = Color.White) {
         listOf("Kontak", "Riwayat Telepon").forEachIndexed { i, title ->
             Tab(selected = page == i, onClick = { page = i }, text = { Text(title) })
         }
