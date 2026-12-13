@@ -169,7 +169,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             "senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp()
         )
         replyTo?.let { data["replyId"] = it.id }
-        ref.add(data).addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
+        val message = ref.document()
+        message.set(data)
+            .addOnSuccessListener { sendPush(chatId, message.id) }
+            .addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
         replyTo = null
         setTyping(false)

@@ -7,82 +7,98 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationCompat
-import com.google.firebase.firestore.*
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+// GANTI dengan alamat Worker Anda
+private const val PUSH_URL = "lively-mud-1bc8.ahmadjaeee1203.workers.dev"
 
 object NotifyService {
     var appVisible = false
     var openChatWith: String? = null
 }
 
-// Notifikasi langsung selama aplikasi masih berjalan, tanpa layanan latar belakang
+private fun saveToken(uid: String, token: String) {
+    FirebaseFirestore.getInstance().collection("tokens").document(uid).set(mapOf("token" to token))
+}
+
 @Composable
 fun MessageNotifier(me: String) {
-    val context = LocalContext.current.applicationContext
-    DisposableEffect(me) {
-        if (Build.VERSION.SDK_INT >= 26) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel("messages", "Pesan baru", NotificationManager.IMPORTANCE_HIGH))
-        }
-        val chats = mutableMapOf<String, ListenerRegistration>()
-        val friends = FirebaseFirestore.getInstance().collection("users").document(me)
-            .collection("friends").addSnapshotListener { snap, _ ->
-                snap?.documents?.forEach { if (it.id !in chats) chats[it.id] = watch(context, me, it.id) }
+    LaunchedEffect(me) {
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { saveToken(me, it) }
+    }
+}
+
+// Minta Worker mengirim notifikasi untuk pesan yang sudah tersimpan
+fun sendPush(chatId: String, messageId: String) {
+    FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.addOnSuccessListener { result ->
+        thread {
+            runCatching {
+                val conn = URL(PUSH_URL).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                conn.doOutput = true
+                conn.setRequestProperty("Authorization", "Bearer ${result.token}")
+                conn.setRequestProperty("Content-Type", "application/json")
+                val body = JSONObject().put("chatId", chatId).put("messageId", messageId)
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                conn.responseCode
+                conn.disconnect()
             }
-        onDispose {
-            friends.remove()
-            chats.values.forEach { it.remove() }
         }
     }
 }
 
-private fun watch(context: Context, me: String, friend: String): ListenerRegistration {
-    var baseline: Long? = null
-    var delivered = 0L
-    val chatId = listOf(me, friend).sorted().joinToString("_")
-    return FirebaseFirestore.getInstance().collection("chats").document(chatId)
-        .collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(1)
-        .addSnapshotListener(MetadataChanges.INCLUDE) { snap, _ ->
-            if (snap == null) return@addSnapshotListener
-            val doc = snap.documents.firstOrNull()
-            val time = doc?.getTimestamp("time")?.toDate()?.time ?: 0L
-            if (doc != null && !snap.metadata.isFromCache && doc.getString("senderId") == friend && time > delivered) {
-                delivered = time
-                FirebaseFirestore.getInstance().collection("chats").document(chatId)
-                    .collection("state").document(me)
-                    .set(mapOf("deliveredAt" to doc.getTimestamp("time")), SetOptions.merge())
-            }
-            val last = baseline
-            if (last == null) {
-                if (!snap.metadata.isFromCache) baseline = time
-                return@addSnapshotListener
-            }
-            if (doc == null || time <= last) return@addSnapshotListener
-            baseline = time
-            val watching = NotifyService.appVisible && NotifyService.openChatWith == friend
-            if (doc.getString("senderId") == friend && !watching && doc.getBoolean("deleted") != true) {
-                show(context, friend, doc.getString("text") ?: "")
-            }
-        }
-}
+class PushService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        FirebaseAuth.getInstance().currentUser?.let { saveToken(it.uid, token) }
+    }
 
-private fun show(context: Context, friend: String, text: String) {
-    FirebaseFirestore.getInstance().collection("users").document(friend).get()
-        .addOnSuccessListener { user ->
-            val open = PendingIntent.getActivity(
-                context, 0,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_IMMUTABLE
-            )
-            val notification = NotificationCompat.Builder(context, "messages")
-                .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle(user.getString("name") ?: "Pesan baru")
-                .setContentText(text)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build()
-            context.getSystemService(NotificationManager::class.java).notify(friend.hashCode(), notification)
+    override fun onMessageReceived(message: RemoteMessage) {
+        val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        val data = message.data
+        val from = data["from"] ?: return
+        if (data["to"] != me) return // pesan untuk akun lain di HP ini
+
+        FirebaseFirestore.getInstance().collection("chats")
+            .document(listOf(me, from).sorted().joinToString("_"))
+            .collection("state").document(me)
+            .set(mapOf("deliveredAt" to FieldValue.serverTimestamp()), SetOptions.merge())
+
+        if (NotifyService.appVisible && NotifyService.openChatWith == from) return
+        show(this, from, data["name"] ?: "Pesan baru", data["text"] ?: "")
+    }
+
+    private fun show(context: Context, from: String, name: String, text: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel("messages", "Pesan baru", NotificationManager.IMPORTANCE_HIGH))
         }
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, "messages")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(name)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(from.hashCode(), notification)
+    }
 }
