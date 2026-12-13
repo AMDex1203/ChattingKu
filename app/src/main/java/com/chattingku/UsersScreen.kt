@@ -144,7 +144,8 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     }
 
     Scaffold(
-        containerColor = Color.White,
+        modifier = Modifier.wallpaper(),
+        containerColor = Color.Transparent,
         bottomBar = { FooterBar(myself, requestIds.size) }
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).clipToBounds()) {
@@ -183,7 +184,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 },
                 label = "tab"
             ) { tab ->
-                Column(Modifier.fillMaxSize().then(if (tab == 0) Modifier.wallpaper() else Modifier)) {
+                Column(Modifier.fillMaxSize()) {
                     when (tab) {
                         0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", {
                     Column {
@@ -253,7 +254,10 @@ private fun BoxScope.DetailSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Avatar(u, 96)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(u.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    VerifiedBadge(u.id)
+                }
                 InfoCard("About", u.about.ifBlank { DEFAULT_ABOUT })
                 InfoCard("Status pertemanan", if (!isFriend) "Belum berteman"
                     else since?.let { "Berteman sejak " + format(it, "d MMMM yyyy") } ?: "Teman")
@@ -295,8 +299,11 @@ private fun PersonCard(
                 )
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text(user.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(user.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    VerifiedBadge(user.id)
+                }
                 Text(subtitle, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             trailing()
@@ -417,7 +424,10 @@ private fun Profile(user: User, username: String) {
                             .background(Color(0xFF0072FF)).padding(6.dp), tint = Color.White)
                 }
                 Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(user.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    VerifiedBadge(user.id)
+                }
                 if (username.isNotEmpty()) Text("@$username", color = Color(0xFF0072FF))
                 Text(masked, color = muted)
                 if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.error)
@@ -508,7 +518,11 @@ private fun FriendStrip(friends: List<User>, onDetail: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(Modifier.clip(CircleShape).background(gradient).padding(2.dp)) { Avatar(u, 56) }
-                Text(u.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(u.name, Modifier.weight(1f, fill = false), fontSize = 12.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    VerifiedBadge(u.id)
+                }
             }
         }
     }

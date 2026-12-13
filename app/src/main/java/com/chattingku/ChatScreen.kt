@@ -194,8 +194,11 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     }
                     Avatar(live, 44)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
                             fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            VerifiedBadge(partner.id, Color(0xFF7DF9FF))
+                        }
                         Text(when {
                                 typing -> "sedang mengetik..."
                                 online -> "online"

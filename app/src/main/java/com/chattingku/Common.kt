@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -98,3 +101,16 @@ fun encodePhoto(context: Context, uri: Uri): String? = runCatching {
     Bitmap.createScaledBitmap(square, 192, 192, true).compress(Bitmap.CompressFormat.JPEG, 75, out)
     Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
 }.getOrNull()
+
+// Centang biru: hanya admin yang bisa memberi, lewat koleksi "verified" di Firebase Console
+@Composable
+fun VerifiedBadge(uid: String, tint: Color = Color(0xFF1D9BF0)) {
+    var verified by remember(uid) { mutableStateOf(false) }
+    DisposableEffect(uid) {
+        val reg = FirebaseFirestore.getInstance().collection("verified").document(uid)
+            .addSnapshotListener { snap, _ -> verified = snap?.exists() == true }
+        onDispose { reg.remove() }
+    }
+    if (verified) Icon(Icons.Filled.CheckCircle, "Terverifikasi",
+        Modifier.padding(start = 4.dp).size(18.dp), tint)
+}
