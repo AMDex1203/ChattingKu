@@ -114,7 +114,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 if (e != null) error = e.localizedMessage ?: "Gagal memuat"
                 if (snap != null) friendSince = snap.documents.associate { it.id to it.time("since") }
             }
-        onDispose { b.remove(); c.remove() }
+        onDispose { a.remove(); b.remove(); c.remove() }
     }
 
     val myself = users.firstOrNull { it.id == me } ?: User(me, "")
@@ -367,7 +367,7 @@ private fun chatInfo(me: String, other: String): ChatInfo {
             otherDelivered = snap?.time("deliveredAt")?.time ?: 0L
             otherRead = snap?.time("readAt")?.time ?: 0L
         }
-        onDispose { a.remove(); b.remove(); c.remove() }
+        onDispose { b.remove(); c.remove() }
     }
     val last = docs.firstOrNull()
     val text = when {
