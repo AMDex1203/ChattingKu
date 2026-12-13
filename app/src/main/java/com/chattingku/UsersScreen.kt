@@ -2,6 +2,22 @@
 
 package com.chattingku
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Share
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -72,34 +88,57 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     var friendSince by remember { mutableStateOf(mapOf<String, Date?>()) }
     var error by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var requestIds by remember { mutableStateOf(setOf<String>()) }
+    var myUsername by remember { mutableStateOf("") }
     var query by remember(lastTab) { mutableStateOf("") }
     var searching by remember(lastTab) { mutableStateOf(false) }
 
     DisposableEffect(me) {
         val a = db.collection("users").addSnapshotListener { snap, e ->
             if (e != null) error = e.localizedMessage ?: "Gagal memuat"
-            if (snap != null) users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
+            if (snap != null) {
+                users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
+                myUsername = snap.documents.firstOrNull { it.id == me }?.getString("username") ?: ""
+            }
         }
+        val c = db.collection("users").document(me).collection("requests")
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) requestIds = snap.documents.map { it.id }.toSet()
+            }
         val b = db.collection("users").document(me).collection("friends")
             .addSnapshotListener { snap, e ->
                 if (e != null) error = e.localizedMessage ?: "Gagal memuat"
                 if (snap != null) friendSince = snap.documents.associate { it.id to it.time("since") }
             }
-        onDispose { a.remove(); b.remove() }
+        onDispose { a.remove(); b.remove(); c.remove() }
     }
 
     val myself = users.firstOrNull { it.id == me } ?: User(me, "")
     val friends = users.filter { it.id in friendSince }
     fun matches(u: User) = u.name.contains(query.trim(), ignoreCase = true)
 
-    fun addFriend(id: String) {
+    val users2 = db.collection("users")
+    fun fail(e: Exception) { error = e.localizedMessage ?: "Gagal" }
+
+    fun sendRequest(id: String) {
+        users2.document(id).collection("requests").document(me)
+            .set(mapOf("since" to FieldValue.serverTimestamp()))
+            .addOnFailureListener(::fail)
+    }
+
+    fun accept(id: String) {
         val data = mapOf("since" to FieldValue.serverTimestamp())
-        val col = db.collection("users")
         db.batch()
-            .set(col.document(me).collection("friends").document(id), data)
-            .set(col.document(id).collection("friends").document(me), data)
+            .set(users2.document(me).collection("friends").document(id), data)
+            .set(users2.document(id).collection("friends").document(me), data)
+            .delete(users2.document(me).collection("requests").document(id))
+            .delete(users2.document(id).collection("requests").document(me))
             .commit()
-            .addOnFailureListener { error = it.localizedMessage ?: "Gagal menambah teman" }
+            .addOnFailureListener(::fail)
+    }
+
+    fun reject(id: String) {
+        users2.document(me).collection("requests").document(id).delete().addOnFailureListener(::fail)
     }
 
     Scaffold(
@@ -111,9 +150,15 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                         if (lastTab == i) 1.2f else 1f,
                         spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "icon"
                     )
+                    val pending = if (i == 1) requestIds.size else 0
                     NavigationBarItem(
                         selected = lastTab == i, onClick = { lastTab = i },
-                        icon = { Icon(icon, contentDescription = null, Modifier.scale(scale)) }, label = { Text(label) },
+                        icon = {
+                            if (i == 3) Box(Modifier.scale(scale)) { Avatar(myself, 26) }
+                            else BadgedBox(badge = { if (pending > 0) Badge { Text("$pending") } }) {
+                                Icon(icon, contentDescription = null, Modifier.scale(scale))
+                            }
+                        }, label = { Text(label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF0072FF), selectedTextColor = Color(0xFF0072FF),
                             indicatorColor = Color(0xFFE0EEFF)
@@ -125,7 +170,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).clipToBounds()) {
         Column(Modifier.fillMaxSize()) {
-            Row(
+            if (lastTab != 3) Row(
                 Modifier.fillMaxWidth().background(gradient).statusBarsPadding()
                     .height(60.dp).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -142,7 +187,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                     if (lastTab == 0) "ChattingKu" else tabs[lastTab].second,
                     Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold
                 )
-                if (lastTab < 2) IconButton({ searching = !searching; query = "" }) {
+                if (lastTab == 0) IconButton({ searching = !searching; query = "" }) {
                     Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search,
                         "Cari", tint = Color.White)
                 }
@@ -159,9 +204,15 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 },
                 label = "tab"
             ) { tab ->
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().then(if (tab == 0) Modifier.wallpaper() else Modifier)) {
                     when (tab) {
-                        0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", { UpdateRow() }) { u ->
+                        0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", {
+                    Column {
+                        UpdateRow()
+                        if (friends.isNotEmpty()) FriendStrip(friends) { selectedId = it }
+                        Text("Pesan", Modifier.padding(16.dp, 8.dp), fontWeight = FontWeight.Bold)
+                    }
+                }) { u ->
                             val info = chatInfo(me, u.id)
                     PersonCard(u, info.text, { selectedId = u.id }, { onOpen(u) }) {
                         Column(horizontalAlignment = Alignment.End) {
@@ -175,14 +226,13 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                         }
                     }
                 }
-                1 -> PeopleList("Pengguna", users.filter { it.id != me && matches(it) }, "Pengguna tidak ditemukan") { u ->
-                            PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { selectedId = u.id }, { selectedId = u.id }) {
-                                val added = u.id in friendSince
-                                Button({ addFriend(u.id) }, enabled = !added) { Text(if (added) "Teman" else "Tambah") }
-                            }
-                        }
-                        2 -> Contacts(friends, { selectedId = it }, onOpen)
-                        else -> Profile(myself)
+                1 -> AddFriend(
+                    me, myUsername, users, friendSince.keys, requestIds,
+                    onDetail = { selectedId = it }, onSend = ::sendRequest,
+                    onAccept = ::accept, onReject = ::reject
+                )
+                2 -> Contacts(friends, { selectedId = it }, onOpen)
+                        else -> Profile(myself, myUsername)
                     }
                 }
             }
@@ -194,7 +244,8 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 if (u.id in friendSince) {
                     selectedId = null
                     onOpen(u)
-                } else addFriend(u.id)
+                } else if (u.id in requestIds) accept(u.id)
+                else sendRequest(u.id)
             })
         }
     }
@@ -328,48 +379,292 @@ private fun Contacts(friends: List<User>, onDetail: (String) -> Unit, onOpen: (U
 }
 
 @Composable
-private fun Profile(user: User) {
-    var name by remember(user.name) { mutableStateOf(user.name) }
-    var about by remember(user.about) { mutableStateOf(user.about) }
-    var status by remember { mutableStateOf("") }
+private fun Profile(user: User, username: String) {
     val context = LocalContext.current
+    var status by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    var privacy by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
     val doc = FirebaseFirestore.getInstance().collection("users").document(user.id)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             val photo = encodePhoto(context, uri)
             if (photo == null) status = "Foto tidak bisa dibaca"
             else doc.set(mapOf("photo" to photo), SetOptions.merge())
-                .addOnSuccessListener { status = "Foto diperbarui" }
                 .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
         }
     }
     val email = FirebaseAuth.getInstance().currentUser?.email ?: ""
     val local = email.substringBefore('@')
     val masked = local.take((local.length - 1).coerceIn(1, 5)) + "***@" + email.substringAfter('@')
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Avatar(user, 96)
-        TextButton({
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }) { Text("Ganti foto profil") }
-        Text(masked, color = muted)
-        OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(),
-            label = { Text("Nama") }, singleLine = true, shape = RoundedCornerShape(16.dp))
-        OutlinedTextField(about, { about = it.take(140) }, Modifier.fillMaxWidth(),
-            label = { Text("About") }, placeholder = { Text(DEFAULT_ABOUT) },
-            supportingText = { Text("${about.length}/140") }, maxLines = 3, shape = RoundedCornerShape(16.dp))
-        Button({
-            doc.set(mapOf("name" to name.trim(), "about" to about.trim()), SetOptions.merge())
-                .addOnSuccessListener { status = "Tersimpan" }
-                .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
-        }, Modifier.fillMaxWidth().height(50.dp), enabled = name.isNotBlank()) { Text("Simpan") }
-        if (status.isNotEmpty()) Text(status)
-        OutlinedButton({
+
+    fun share() {
+        val link = "https://github.com/${BuildConfig.REPO}/releases/latest"
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "Yuk chat di ChattingKu: $link")
+        context.startActivity(Intent.createChooser(send, "Bagikan ChattingKu"))
+    }
+
+    fun notificationSettings() {
+        context.startActivity(
+            if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        )
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth()) {
+            // spanduk bermotif
+            Canvas(Modifier.fillMaxWidth().height(180.dp).background(gradient)) {
+                val step = 48.dp.toPx()
+                for (row in 0..(size.height / step).toInt()) {
+                    for (col in 0..(size.width / step).toInt()) {
+                        val center = Offset(col * step + if (row % 2 == 0) 0f else step / 2, row * step)
+                        if ((row + col) % 2 == 0) drawCircle(Color.White.copy(alpha = 0.14f), 10.dp.toPx(),
+                            center, style = Stroke(1.5.dp.toPx()))
+                        else drawCircle(Color.White.copy(alpha = 0.18f), 3.dp.toPx(), center)
+                    }
+                }
+            }
+            Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)) {
+                IconButton(::share) { Icon(Icons.Filled.Share, "Bagikan", tint = Color.White) }
+                IconButton({ editing = true }) { Icon(Icons.Filled.Edit, "Edit", tint = Color.White) }
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(top = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    user.about.ifBlank { "Tulis About..." },
+                    Modifier.padding(horizontal = 48.dp).clip(RoundedCornerShape(20.dp))
+                        .background(Color.White).clickable { editing = true }.padding(18.dp, 10.dp),
+                    color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.clickable {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) {
+                    Box(Modifier.clip(CircleShape).background(Color.White).padding(4.dp)) { Avatar(user, 128) }
+                    Icon(Icons.Filled.Add, "Ganti foto",
+                        Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape)
+                            .background(Color(0xFF0072FF)).padding(6.dp), tint = Color.White)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(user.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                if (username.isNotEmpty()) Text("@$username", color = Color(0xFF0072FF))
+                Text(masked, color = muted)
+                if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.error)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        MenuRow(Icons.Filled.Person, "Akun", "Ubah nama dan About") { editing = true }
+        MenuRow(Icons.Filled.Search, "Username",
+            if (username.isEmpty()) "Buat username agar mudah dicari" else "@$username") { naming = true }
+        MenuRow(Icons.Filled.Lock, "Privasi", "Siapa yang bisa melihat data Anda") { privacy = true }
+        MenuRow(Icons.Filled.Notifications, "Notifikasi", "Suara dan izin notifikasi") { notificationSettings() }
+        MenuRow(Icons.Filled.Share, "Undang teman", "Bagikan link unduhan ChattingKu") { share() }
+        MenuRow(Icons.Filled.Info, "Tentang aplikasi", "ChattingKu versi ${BuildConfig.VERSION_NAME}") {}
+        MenuRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini") {
             lastTab = 0
             FirebaseAuth.getInstance().signOut()
-        }, Modifier.fillMaxWidth()) { Text("Keluar") }
+        }
     }
+
+    if (editing) {
+        var name by remember { mutableStateOf(user.name) }
+        var about by remember { mutableStateOf(user.about) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Edit profil") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nama") }, singleLine = true)
+                    OutlinedTextField(about, { about = it.take(140) }, label = { Text("About") }, maxLines = 3)
+                }
+            },
+            confirmButton = {
+                Button({
+                    doc.set(mapOf("name" to name.trim(), "about" to about.trim()), SetOptions.merge())
+                        .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
+                    editing = false
+                }, enabled = name.isNotBlank()) { Text("Simpan") }
+            },
+            dismissButton = { TextButton({ editing = false }) { Text("Batal") } }
+        )
+    }
+    if (naming) UsernameDialog(user.id, username) { naming = false }
+    if (privacy) AlertDialog(
+        onDismissRequest = { privacy = false },
+        title = { Text("Privasi") },
+        text = { Text("Nama, foto, About, dan status online Anda terlihat oleh semua pengguna ChattingKu. Email tidak ditampilkan ke pengguna lain.") },
+        confirmButton = { TextButton({ privacy = false }) { Text("Mengerti") } }
+    )
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(24.dp, 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = muted)
+        Column(Modifier.padding(start = 28.dp)) {
+            Text(title, fontSize = 17.sp)
+            Text(subtitle, color = muted, fontSize = 14.sp)
+        }
+    }
+}
+
+private fun Modifier.wallpaper() = this
+    .background(Brush.verticalGradient(listOf(Color(0xFFE6F4FF), Color(0xFFF4EEFF))))
+    .drawBehind {
+        val step = 64.dp.toPx()
+        for (row in 0..(size.height / step).toInt()) {
+            for (col in 0..(size.width / step).toInt()) {
+                val center = Offset(col * step + if (row % 2 == 0) step / 4 else step * 3 / 4, row * step + step / 2)
+                val tint = Color(0xFF0072FF).copy(alpha = 0.07f)
+                if ((row + col) % 2 == 0) drawCircle(tint, 9.dp.toPx(), center, style = Stroke(2.dp.toPx()))
+                else drawCircle(tint, 4.dp.toPx(), center)
+            }
+        }
+    }
+
+@Composable
+private fun FriendStrip(friends: List<User>, onDetail: (String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(16.dp, 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        items(friends, key = { it.id }) { u ->
+            Column(
+                Modifier.width(64.dp).clickable { onDetail(u.id) },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.clip(CircleShape).background(gradient).padding(2.dp)) { Avatar(u, 56) }
+                Text(u.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddFriend(
+    me: String, myUsername: String, users: List<User>, friendIds: Set<String>, requestIds: Set<String>,
+    onDetail: (String) -> Unit, onSend: (String) -> Unit,
+    onAccept: (String) -> Unit, onReject: (String) -> Unit
+) {
+    val db = FirebaseFirestore.getInstance()
+    var input by remember { mutableStateOf("") }
+    var foundId by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+
+    DisposableEffect(foundId) {
+        sent = false
+        val reg = foundId?.let { id ->
+            db.collection("users").document(id).collection("requests").document(me)
+                .addSnapshotListener { snap, _ -> sent = snap?.exists() == true }
+        }
+        onDispose { reg?.remove() }
+    }
+
+    fun search() {
+        val name = input.trim().removePrefix("@").lowercase()
+        foundId = null
+        if (!name.matches(Regex("^[a-z0-9_.]{3,20}$"))) {
+            message = "Masukkan username yang lengkap"
+            return
+        }
+        message = "Mencari..."
+        db.collection("usernames").document(name).get()
+            .addOnSuccessListener {
+                val id = it.getString("uid")
+                foundId = id?.takeIf { found -> found != me }
+                message = when (id) {
+                    null -> "Username tidak ditemukan"
+                    me -> "Itu username Anda sendiri"
+                    else -> ""
+                }
+            }
+            .addOnFailureListener { message = it.localizedMessage ?: "Gagal mencari" }
+    }
+
+    val requests = users.filter { it.id in requestIds }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (myUsername.isEmpty()) "Buat username di menu Profil agar teman bisa mencari Anda."
+                    else "Username Anda: @$myUsername", color = muted
+                )
+                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Cari username teman") }, prefix = { Text("@") },
+                    singleLine = true, shape = RoundedCornerShape(16.dp))
+                Button(::search, Modifier.fillMaxWidth()) { Text("Cari") }
+                if (message.isNotEmpty()) Text(message, color = muted)
+            }
+        }
+        users.firstOrNull { it.id == foundId }?.let { u ->
+            item {
+                PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onDetail(u.id) }) {
+                    when {
+                        u.id in friendIds -> Text("Teman", color = muted)
+                        u.id in requestIds -> Button({ onAccept(u.id) }) { Text("Terima") }
+                        sent -> Text("Menunggu konfirmasi", color = muted, fontSize = 12.sp)
+                        else -> Button({ onSend(u.id) }) { Text("Minta Berteman") }
+                    }
+                }
+            }
+        }
+        item {
+            Text("Permintaan pertemanan (${requests.size})", Modifier.padding(16.dp, 8.dp),
+                fontWeight = FontWeight.Bold)
+        }
+        items(requests, key = { it.id }) { u ->
+            PersonCard(u, "Ingin berteman", { onDetail(u.id) }, { onDetail(u.id) }) {
+                Row {
+                    TextButton({ onReject(u.id) }) { Text("Tolak") }
+                    Button({ onAccept(u.id) }) { Text("Terima") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    var error by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+
+    fun save() {
+        if (name == current) return onClose()
+        saving = true
+        val db = FirebaseFirestore.getInstance()
+        val batch = db.batch()
+            .set(db.collection("usernames").document(name), mapOf("uid" to me))
+            .set(db.collection("users").document(me), mapOf("username" to name), SetOptions.merge())
+        if (current.isNotEmpty()) batch.delete(db.collection("usernames").document(current))
+        batch.commit()
+            .addOnSuccessListener { onClose() }
+            .addOnFailureListener {
+                saving = false
+                error = "Username sudah dipakai atau gagal disimpan"
+            }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Username") },
+        text = {
+            OutlinedTextField(
+                name, { name = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '.' }.take(20) },
+                prefix = { Text("@") }, singleLine = true, isError = error.isNotEmpty(),
+                supportingText = { Text(error.ifEmpty { "3–20 karakter: huruf, angka, _ atau ." }) }
+            )
+        },
+        confirmButton = { Button(::save, enabled = name.length >= 3 && !saving) { Text("Simpan") } },
+        dismissButton = { TextButton(onClose) { Text("Batal") } }
+    )
 }
