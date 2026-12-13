@@ -155,6 +155,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(messages.firstOrNull()?.id) { list.animateScrollToItem(0) }
+    // geser ke bawah agar gelembung mengetik terlihat, kecuali sedang membaca pesan lama
+    LaunchedEffect(typing) { if (typing && list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
 
     fun author(m: Message) = if (m.senderId == me) "Anda" else partner.name
     fun preview(m: Message?) = when {
@@ -256,6 +258,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                 Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp),
                 state = list, reverseLayout = true
             ) {
+                item(key = "typing") { TypingBubble(typing) }
                 itemsIndexed(messages, key = { _, m -> m.id }) { i, msg ->
                     val day = format(msg.time, "d MMMM yyyy")
                     val older = messages.getOrNull(i + 1)
