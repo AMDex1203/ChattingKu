@@ -224,7 +224,7 @@ internal fun StatusViewer(
                 }
             }
 
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 88.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 if (status.media.isNotEmpty() && status.text.isNotEmpty())
                     Text(status.text, color = Color.White, textAlign = TextAlign.Center)
