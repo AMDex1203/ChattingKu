@@ -2,6 +2,8 @@
 
 package com.chattingku
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -19,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +64,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     var error by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var query by remember(lastTab) { mutableStateOf("") }
+    var searching by remember(lastTab) { mutableStateOf(false) }
 
     DisposableEffect(me) {
         val a = db.collection("users").addSnapshotListener { snap, e ->
@@ -95,9 +100,13 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
         bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 tabs.forEachIndexed { i, (icon, label) ->
+                    val scale by animateFloatAsState(
+                        if (lastTab == i) 1.2f else 1f,
+                        spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "icon"
+                    )
                     NavigationBarItem(
                         selected = lastTab == i, onClick = { lastTab = i },
-                        icon = { Icon(icon, contentDescription = null) }, label = { Text(label) },
+                        icon = { Icon(icon, contentDescription = null, Modifier.scale(scale)) }, label = { Text(label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF0072FF), selectedTextColor = Color(0xFF0072FF),
                             indicatorColor = Color(0xFFE0EEFF)
@@ -108,53 +117,62 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
         }
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                    .background(gradient).statusBarsPadding().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            Row(
+                Modifier.fillMaxWidth().background(gradient).statusBarsPadding()
+                    .height(60.dp).padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (lastTab == 0) "Selamat datang" else "ChattingKu",
-                            color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
-                        Text(if (lastTab == 0) myself.name else tabs[lastTab].second,
-                            color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Box(Modifier.clip(CircleShape).background(Color.White).clickable { lastTab = 3 }
-                        .padding(2.dp)) { Avatar(myself.name, 46) }
-                }
-                if (lastTab < 2) TextField(
-                    query, { query = it }, Modifier.fillMaxWidth(),
+                if (searching) TextField(
+                    query, { query = it }, Modifier.weight(1f),
                     placeholder = { Text(if (lastTab == 0) "Cari chat" else "Cari nama teman") },
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
                     singleLine = true, shape = CircleShape,
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
                     )
+                ) else Text(
+                    if (lastTab == 0) "ChattingKu" else tabs[lastTab].second,
+                    Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold
                 )
+                if (lastTab < 2) IconButton({ searching = !searching; query = "" }) {
+                    Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                        "Cari", tint = Color.White)
+                }
+                Box(Modifier.padding(horizontal = 6.dp).clip(CircleShape).background(Color.White)
+                    .clickable { lastTab = 3 }.padding(1.5.dp)) { Avatar(myself.name, 34) }
             }
             if (error.isNotEmpty()) Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-            when (lastTab) {
-                0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.") { u ->
-                    val (text, date) = lastMessage(me, u.id)
-                    PersonCard(u, text, { selectedId = u.id }, { onOpen(u) }) {
-                        if (date != null) Text(
-                            format(date, if (format(date, "ddMMyy") == format(Date(), "ddMMyy")) "HH:mm" else "dd/MM"),
-                            color = muted, fontSize = 12.sp
-                        )
+            AnimatedContent(
+                targetState = lastTab,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(320)) { it * dir } + fadeIn(tween(320))) togetherWith
+                        (slideOutHorizontally(tween(320)) { -it * dir } + fadeOut(tween(320)))
+                },
+                label = "tab"
+            ) { tab ->
+                Column(Modifier.fillMaxSize()) {
+                    when (tab) {
+                        0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.") { u ->
+                            val (text, date) = lastMessage(me, u.id)
+                            PersonCard(u, text, { selectedId = u.id }, { onOpen(u) }) {
+                                if (date != null) Text(
+                                    format(date, if (format(date, "ddMMyy") == format(Date(), "ddMMyy")) "HH:mm" else "dd/MM"),
+                                    color = muted, fontSize = 12.sp
+                                )
+                            }
+                        }
+                        1 -> PeopleList("Pengguna", users.filter { it.id != me && matches(it) }, "Pengguna tidak ditemukan") { u ->
+                            PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { selectedId = u.id }, { selectedId = u.id }) {
+                                val added = u.id in friendSince
+                                Button({ addFriend(u.id) }, enabled = !added) { Text(if (added) "Teman" else "Tambah") }
+                            }
+                        }
+                        2 -> Contacts(friends, { selectedId = it }, onOpen)
+                        else -> Profile(myself)
                     }
                 }
-                1 -> PeopleList("Pengguna", users.filter { it.id != me && matches(it) }, "Pengguna tidak ditemukan") { u ->
-                    PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { selectedId = u.id }, { selectedId = u.id }) {
-                        val added = u.id in friendSince
-                        Button({ addFriend(u.id) }, enabled = !added) { Text(if (added) "Teman" else "Tambah") }
-                    }
-                }
-                2 -> Contacts(friends, { selectedId = it }, onOpen)
-                else -> Profile(myself)
             }
         }
     }
