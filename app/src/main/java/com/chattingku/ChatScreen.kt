@@ -96,7 +96,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var typingAt by remember { mutableStateOf(0L) }
     var typing by remember { mutableStateOf(false) }
     var sentTyping by remember { mutableStateOf(0L) }
-    val online = rememberOnline(live)
+    val now = rememberNow()
+    val online = isOnline(live, now)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun setTyping(on: Boolean) {
@@ -202,7 +203,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         Text(when {
                                 typing -> "sedang mengetik..."
                                 online -> "online"
-                                else -> live.about.ifBlank { "Hai, saya pakai ChattingKu" }
+                                else -> lastOnlineText(live, now)
+                                    ?: live.about.ifBlank { "Hai, saya pakai ChattingKu" }
                             },
                             color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)

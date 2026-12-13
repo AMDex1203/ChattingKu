@@ -68,7 +68,7 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val data = message.data
-        val from = data["sender"] ?: return
+        val from = data["from"] ?: return
         if (data["to"] != me) return // pesan untuk akun lain di HP ini
 
         FirebaseFirestore.getInstance().collection("chats")

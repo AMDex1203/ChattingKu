@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -194,7 +195,8 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                     }
                 }) { u ->
                             val info = chatInfo(me, u.id)
-                    PersonCard(u, info.text, { selectedId = u.id }, { onOpen(u) }) {
+                    PersonCard(u, info.text, { selectedId = u.id }, { onOpen(u) },
+                        lead = { if (info.mine) SentTicks(info.status) }) {
                         Column(horizontalAlignment = Alignment.End) {
                             info.date?.let {
                                 val today = format(it, "ddMMyy") == format(Date(), "ddMMyy")
@@ -259,6 +261,9 @@ private fun BoxScope.DetailSheet(
                     VerifiedBadge(u.id)
                 }
                 InfoCard("About", u.about.ifBlank { DEFAULT_ABOUT })
+                val now = rememberNow()
+                InfoCard("Status online", if (isOnline(u, now)) "Online"
+                    else lastOnlineText(u, now) ?: "Offline")
                 InfoCard("Status pertemanan", if (!isFriend) "Belum berteman"
                     else since?.let { "Berteman sejak " + format(it, "d MMMM yyyy") } ?: "Teman")
                 Button({ onAction(u) }, Modifier.fillMaxWidth().height(50.dp)) {
@@ -284,8 +289,10 @@ private fun PeopleList(
 @Composable
 private fun PersonCard(
     user: User, subtitle: String, onAvatar: () -> Unit, onClick: () -> Unit,
-    trailing: @Composable () -> Unit = {}
+    lead: @Composable () -> Unit = {}, trailing: @Composable () -> Unit = {}
 ) {
+    val now = rememberNow()
+    val online = isOnline(user, now)
     Column {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 10.dp),
@@ -293,9 +300,11 @@ private fun PersonCard(
         ) {
             Box {
                 Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user, 50) }
-                if (rememberOnline(user)) Box(
+                // hijau saat online, abu-abu saat tidak online
+                Box(
                     Modifier.align(Alignment.BottomEnd).size(14.dp).clip(CircleShape)
-                        .background(Color.White).padding(2.dp).clip(CircleShape).background(Color(0xFF22C55E))
+                        .background(Color.White).padding(2.dp).clip(CircleShape)
+                        .background(if (online) Color(0xFF22C55E) else Color(0xFF9CA3AF))
                 )
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
@@ -304,7 +313,13 @@ private fun PersonCard(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                     VerifiedBadge(user.id)
                 }
-                Text(subtitle, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    lead()
+                    Text(subtitle, color = muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!online) lastOnlineText(user, now)?.let {
+                    Text(it, color = muted.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 1)
+                }
             }
             trailing()
         }
@@ -320,12 +335,27 @@ private fun InfoCard(label: String, value: String) {
     }
 }
 
-private data class ChatInfo(val text: String, val date: Date?, val unread: Int)
+private data class ChatInfo(
+    val text: String, val date: Date?, val unread: Int,
+    val mine: Boolean = false, val status: Int = 0
+)
+
+// 0 = terkirim (1 centang), 1 = sampai (2 centang), 2 = dibaca (2 centang biru)
+@Composable
+private fun SentTicks(status: Int) {
+    val tint = if (status == 2) Color(0xFF1D9BF0) else muted
+    Box(Modifier.padding(end = 4.dp).width(20.dp)) {
+        Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
+        if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(14.dp), tint)
+    }
+}
 
 @Composable
 private fun chatInfo(me: String, other: String): ChatInfo {
     var docs by remember(other) { mutableStateOf(listOf<DocumentSnapshot>()) }
     var readAt by remember(other) { mutableStateOf<Long?>(null) }
+    var otherDelivered by remember(other) { mutableStateOf(0L) }
+    var otherRead by remember(other) { mutableStateOf(0L) }
     DisposableEffect(other) {
         val chat = FirebaseFirestore.getInstance().collection("chats")
             .document(listOf(me, other).sorted().joinToString("_"))
@@ -334,7 +364,12 @@ private fun chatInfo(me: String, other: String): ChatInfo {
         val b = chat.collection("state").document(me).addSnapshotListener { snap, _ ->
             if (snap != null) readAt = snap.time("readAt")?.time ?: 0L
         }
-        onDispose { a.remove(); b.remove() }
+        // status pesan kita: sudah sampai/dibaca oleh lawan chat
+        val c = chat.collection("state").document(other).addSnapshotListener { snap, _ ->
+            otherDelivered = snap?.time("deliveredAt")?.time ?: 0L
+            otherRead = snap?.time("readAt")?.time ?: 0L
+        }
+        onDispose { a.remove(); b.remove(); c.remove() }
     }
     val last = docs.firstOrNull()
     val text = when {
@@ -348,7 +383,14 @@ private fun chatInfo(me: String, other: String): ChatInfo {
                 (it.time("time")?.time ?: 0L) > read
         }
     } ?: 0
-    return ChatInfo(text, last?.time("time"), unread)
+    val lastTime = last?.time("time")?.time ?: 0L
+    val mine = last != null && last.getString("senderId") == me && last.getBoolean("deleted") != true
+    val status = when {
+        lastTime <= otherRead -> 2
+        lastTime <= otherDelivered -> 1
+        else -> 0
+    }
+    return ChatInfo(text, last?.time("time"), unread, mine, status)
 }
 
 @Composable

@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
 import com.google.firebase.auth.FirebaseAuth
 
 data class User(val id: String, val name: String, val about: String = "",
-    val photo: String = "", val lastSeen: Long = 0)
+    val photo: String = "", val lastSeen: Long = 0, val lastOnline: Long = 0)
 
 class MainActivity : ComponentActivity() {
     override fun onStart() {
