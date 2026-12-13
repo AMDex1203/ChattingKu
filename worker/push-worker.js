@@ -25,9 +25,75 @@ async function accessToken(sa) {
   return (await res.json()).access_token;
 }
 
+const DAY = 86400000;
+const firestore = (sa) =>
+  `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents`;
+const userId = (auth) =>
+  JSON.parse(atob(auth.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id;
+
+// Foto/video status disimpan di KV (binding MEDIA) dan hilang sendiri setelah 24 jam
+async function media(request, env, url) {
+  const reply = (status, text) => new Response(text, { status });
+  if (!env.MEDIA) return reply(500, 'binding MEDIA belum dibuat');
+  const key = url.pathname.slice('/media/'.length);
+  if (request.method === 'GET') {
+    const { value, metadata } = await env.MEDIA.getWithMetadata(key, 'stream');
+    if (!value) return reply(404, 'sudah kedaluwarsa');
+    return new Response(value, { headers: { 'Content-Type': metadata?.type || 'application/octet-stream' } });
+  }
+
+  const auth = request.headers.get('Authorization') || '';
+  let uid;
+  try { uid = userId(auth); } catch { return reply(403, 'ditolak'); }
+  if (!/^[A-Za-z0-9]+$/.test(uid)) return reply(403, 'ditolak');
+  // Firestore yang memeriksa keaslian token
+  const base = firestore(JSON.parse(env.SERVICE_ACCOUNT));
+  const check = await fetch(`${base}/statuses/${uid}`, { headers: { Authorization: auth } });
+  if (check.status !== 200 && check.status !== 404) return reply(403, 'ditolak');
+
+  if (request.method === 'DELETE') {
+    if (!key.startsWith(uid + '/')) return reply(403, 'ditolak');
+    await env.MEDIA.delete(key);
+    return reply(200, 'terhapus');
+  }
+  if (request.method !== 'POST') return reply(405, 'tidak didukung');
+  const type = request.headers.get('Content-Type') || '';
+  if (!/^(image|video)\//.test(type)) return reply(415, 'hanya foto atau video');
+  const body = await request.arrayBuffer();
+  if (body.byteLength > 20 * 1024 * 1024) return reply(413, 'terlalu besar');
+  const name = `${uid}/${crypto.randomUUID()}`;
+  await env.MEDIA.put(name, body, { expirationTtl: DAY / 1000, metadata: { type } });
+  return Response.json({ url: `${url.origin}/media/${name}` });
+}
+
+// Hapus dokumen status yang sudah lewat 24 jam (dijalankan Cron Trigger)
+async function cleanStatuses(env) {
+  const sa = JSON.parse(env.SERVICE_ACCOUNT);
+  const headers = { Authorization: `Bearer ${await accessToken(sa)}` };
+  let page = '';
+  do {
+    const res = await fetch(`${firestore(sa)}/statuses?pageSize=300&pageToken=${page}`, { headers });
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const doc of data.documents || []) {
+      const time = Date.parse(doc.fields?.time?.timestampValue || doc.updateTime);
+      if (Date.now() - time < DAY) continue;
+      await fetch(`https://firestore.googleapis.com/v1/${doc.name}?currentDocument.updateTime=${encodeURIComponent(doc.updateTime)}`,
+        { method: 'DELETE', headers });
+    }
+    page = data.nextPageToken || '';
+  } while (page);
+}
+
 export default {
+  async scheduled(event, env) {
+    await cleanStatuses(env);
+  },
+
   async fetch(request, env) {
     const reply = (status, text) => new Response(text, { status });
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/media')) return media(request, env, url);
     if (request.method !== 'POST') return reply(200, 'ChattingKu push aktif');
 
     const auth = request.headers.get('Authorization') || '';
@@ -69,17 +135,13 @@ export default {
       body: JSON.stringify({
         message: {
           token: device.fields.token.stringValue,
-          notification: {
-            title: sender?.fields?.name?.stringValue || 'Pesan baru',
-            body: (message.fields.text?.stringValue || '').slice(0, 200),
-          },
           data: {
             to,
-            from: uid,
+            sender: uid, // "from" dilarang FCM sebagai nama data
             name: sender?.fields?.name?.stringValue || 'Pesan baru',
             text: (message.fields.text?.stringValue || '').slice(0, 200),
           },
-          android: { priority: 'HIGH', notification: { channel_id: 'chat_messages', tag: uid } },
+          android: { priority: 'HIGH' },
         },
       }),
     });

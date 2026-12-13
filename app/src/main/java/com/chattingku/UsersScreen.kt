@@ -288,7 +288,7 @@ private fun PeopleList(
 }
 
 @Composable
-private fun PersonCard(
+fun PersonCard(
     user: User, subtitle: String, onAvatar: () -> Unit, onClick: () -> Unit,
     lead: @Composable () -> Unit = {}, trailing: @Composable () -> Unit = {}
 ) {
@@ -616,7 +616,7 @@ private fun AddFriend(
     val context = LocalContext.current
     val card = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
         .clip(RoundedCornerShape(20.dp)).background(Color.White)
-    LazyColumn(Modifier.fillMaxSize().background(pageColor)) {
+    LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp))
                 .background(gradient).padding(20.dp)) {
@@ -717,7 +717,8 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
 private fun FooterBar(myself: User, pending: Int) {
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 8.dp)
-            .shadow(14.dp, CircleShape).clip(CircleShape).background(Color.White).padding(6.dp),
+            .clip(CircleShape).background(Color.White.copy(alpha = 0.65f))
+            .border(1.dp, Color.White, CircleShape).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.forEachIndexed { i, (icon, label) ->
@@ -753,96 +754,5 @@ private fun FooterBar(myself: User, pending: Int) {
                 }
             }
         }
-    }
-}
-
-private data class Status(val text: String, val time: Date)
-
-@Composable
-private fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
-    val db = FirebaseFirestore.getInstance()
-    var statuses by remember { mutableStateOf(mapOf<String, Status>()) }
-    var editing by remember { mutableStateOf(false) }
-    var viewing by remember { mutableStateOf<User?>(null) }
-    var error by remember { mutableStateOf("") }
-    val ids = friends.map { it.id } + myself.id
-
-    DisposableEffect(ids) {
-        val regs = ids.map { id ->
-            db.collection("statuses").document(id).addSnapshotListener { snap, _ ->
-                val text = snap?.getString("text") ?: ""
-                val time = snap?.time("time")
-                // status hanya tampil 24 jam
-                statuses = if (text.isNotBlank() && time != null &&
-                    System.currentTimeMillis() - time.time < 86_400_000
-                ) statuses + (id to Status(text, time)) else statuses - id
-            }
-        }
-        onDispose { regs.forEach { it.remove() } }
-    }
-
-    val mine = statuses[myself.id]
-    val updates = friends.filter { it.id in statuses }.sortedByDescending { statuses[it.id]?.time }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            PersonCard(
-                myself.copy(name = "${myself.name} (Anda)"), mine?.text ?: "Ketuk untuk membuat status",
-                { editing = true }, { editing = true }
-            ) { Icon(Icons.Filled.Edit, "Edit status", tint = Color(0xFF0072FF)) }
-        }
-        item {
-            Text("Update teman", Modifier.padding(16.dp, 12.dp), color = muted, fontWeight = FontWeight.Bold)
-        }
-        if (error.isNotEmpty()) item { Text(error, Modifier.padding(16.dp), color = Color.Red) }
-        if (updates.isEmpty()) item { Text("Belum ada status dari teman.", Modifier.padding(16.dp), color = muted) }
-        items(updates, key = { it.id }) { u ->
-            val status = statuses[u.id] ?: return@items
-            PersonCard(u, status.text, { viewing = u }, { viewing = u }) {
-                Text(format(status.time, "HH:mm"), color = muted, fontSize = 12.sp)
-            }
-        }
-    }
-
-    viewing?.let { u ->
-        AlertDialog(
-            onDismissRequest = { viewing = null },
-            title = { Text(u.name) },
-            text = {
-                Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(gradient).padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(statuses[u.id]?.text ?: "", color = Color.White, fontSize = 22.sp) }
-            },
-            confirmButton = { Button({ viewing = null; onOpen(u) }) { Text("Balas") } },
-            dismissButton = { TextButton({ viewing = null }) { Text("Tutup") } }
-        )
-    }
-
-    if (editing) {
-        var input by remember { mutableStateOf(mine?.text ?: "") }
-        val doc = db.collection("statuses").document(myself.id)
-        fun fail(e: Exception) { error = e.localizedMessage ?: "Gagal" }
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text("Status saya") },
-            text = {
-                OutlinedTextField(input, { input = it.take(200) },
-                    placeholder = { Text("Apa yang sedang Anda pikirkan?") },
-                    supportingText = { Text("Terlihat oleh teman selama 24 jam") }, maxLines = 4)
-            },
-            confirmButton = {
-                Button({
-                    doc.set(mapOf("text" to input.trim(), "time" to FieldValue.serverTimestamp()))
-                        .addOnFailureListener(::fail)
-                    editing = false
-                }, enabled = input.isNotBlank()) { Text("Bagikan") }
-            },
-            dismissButton = {
-                TextButton({
-                    if (mine != null) doc.delete().addOnFailureListener(::fail)
-                    editing = false
-                }) { Text(if (mine != null) "Hapus" else "Batal") }
-            }
-        )
     }
 }

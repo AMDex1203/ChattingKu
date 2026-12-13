@@ -27,7 +27,7 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 // GANTI dengan alamat Worker Anda
-private const val PUSH_URL = "https://lively-mud-1bc8.ahmadjaeee1203.workers.dev"
+const val PUSH_URL = "https://lively-mud-1bc8.ahmadjaeee1203.workers.dev"
 
 object NotifyService {
     var appVisible = false
