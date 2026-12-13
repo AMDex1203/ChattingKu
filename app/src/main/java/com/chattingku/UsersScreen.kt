@@ -356,10 +356,9 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     var otherRead by remember(other) { mutableStateOf(0L) }
     DisposableEffect(other) {
         val chat = FirebaseFirestore.getInstance().collection("chats")
-        FirebaseFirestore.getInstance().collection("chats")
-            .document(listOf(me, other).sorted().joinToString("_")).collection("state").document(me)
-            .set(mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), SetOptions.merge())
             .document(listOf(me, other).sorted().joinToString("_"))
+        chat.collection("state").document(me)
+            .set(mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), SetOptions.merge())
         val a = chat.collection("messages").orderBy("time", Query.Direction.DESCENDING).limit(50)
             .addSnapshotListener { snap, _ -> if (snap != null) docs = snap.documents }
         val b = chat.collection("state").document(me).addSnapshotListener { snap, _ ->
