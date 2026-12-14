@@ -10,6 +10,18 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -196,11 +208,11 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     IconButton(onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
                     }
-                    Avatar(live, 44)
+                    Avatar(live, 40)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             VerifiedBadge(partner.id, Color.White)
                         }
                         Text(when {
@@ -209,7 +221,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 else -> lastOnlineText(live, now)
                                     ?: live.about.ifBlank { "Hai, saya pakai ChattingKu" }
                             },
-                            color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -226,7 +238,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text("Membalas ${author(m)}", color = Color(0xFF0072FF),
                                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text(preview(m), maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted)
+                                Text(preview(m), maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted, fontSize = 13.sp)
                             }
                             IconButton({ replyTo = null }) { Icon(Icons.Filled.Close, "Batal") }
                         }
@@ -238,7 +250,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 if (text.isBlank()) setTyping(false)
                                 else if (System.currentTimeMillis() - sentTyping > 10_000) setTyping(true)
                             }, Modifier.weight(1f),
-                            placeholder = { Text("Tulis pesan") }, maxLines = 4,
+                            placeholder = { Text("Tulis pesan", fontSize = 14.sp) }, maxLines = 4,
+                            textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
                             shape = RoundedCornerShape(28.dp),
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
@@ -247,9 +260,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             )
                         )
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(blue).clickable(onClick = ::send),
+                        Box(Modifier.size(46.dp).clip(CircleShape).background(blue).clickable(onClick = ::send),
                             contentAlignment = Alignment.Center) {
-                            Icon(Icons.AutoMirrored.Filled.Send, "Kirim", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Filled.Send, "Kirim", Modifier.size(20.dp), tint = Color.White)
                         }
                     }
                 }
@@ -267,9 +280,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).fillMaxWidth().popIn(msg, msg.senderId == me, pop)) {
                         if (older == null || format(older.time, "d MMMM yyyy") != day) {
                             Text(
-                                day, fontSize = 12.sp, color = muted,
+                                day, fontSize = 11.sp, color = muted,
                                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp)
-                                    .clip(CircleShape).background(Color.White).padding(12.dp, 4.dp)
+                                    .clip(CircleShape).background(Color.White).padding(10.dp, 3.dp)
                             )
                         }
                         Bubble(
@@ -317,48 +330,96 @@ private fun Bubble(
 ) {
     var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(
-        topStart = 20.dp, topEnd = 20.dp,
-        bottomStart = if (mine) 20.dp else 4.dp, bottomEnd = if (mine) 4.dp else 20.dp
+        topStart = 16.dp, topEnd = 16.dp,
+        bottomStart = if (mine) 16.dp else 4.dp, bottomEnd = if (mine) 4.dp else 16.dp
     )
     val content = if (mine) Color.White else Color(0xFF1F2937)
     val faded = content.copy(alpha = 0.7f)
 
-    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    // Geser seperti WhatsApp: pesan lawan -> ke kanan, pesan sendiri -> ke kiri
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val trigger = with(density) { 56.dp.toPx() }
+    val maxPull = with(density) { 80.dp.toPx() }
+    val dx = remember { Animatable(0f) }
+    var fired by remember { mutableStateOf(false) }
+    val dir = if (mine) -1f else 1f
+    val progress = (abs(dx.value) / trigger).coerceIn(0f, 1f)
+
+    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp),
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box {
+        if (progress > 0f) {
+            Box(
+                Modifier.align(if (mine) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 8.dp).size(30.dp).clip(CircleShape)
+                    .graphicsLayer { alpha = progress; scaleX = 0.5f + 0.5f * progress; scaleY = 0.5f + 0.5f * progress }
+                    .background(Color(0x220072FF)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Balas", Modifier.size(18.dp), Color(0xFF0072FF))
+            }
+        }
+        Box(
+            Modifier.offset { IntOffset(dx.value.roundToInt(), 0) }
+                .pointerInput(msg.id, msg.deleted) {
+                    if (msg.deleted) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { fired = false },
+                        onDragEnd = {
+                            if (fired) onReply()
+                            scope.launch { dx.animateTo(0f) }
+                        },
+                        onDragCancel = { scope.launch { dx.animateTo(0f) } },
+                        onHorizontalDrag = { change, amount ->
+                            val next = (dx.value + amount * 0.6f)
+                            val clamped = if (dir > 0) next.coerceIn(0f, maxPull) else next.coerceIn(-maxPull, 0f)
+                            if (clamped != dx.value) {
+                                change.consume()
+                                scope.launch { dx.snapTo(clamped) }
+                            }
+                            if (!fired && abs(clamped) >= trigger) {
+                                fired = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+                    )
+                }
+        ) {
             Column(
-                Modifier.widthIn(max = 290.dp).clip(shape)
+                Modifier.widthIn(max = 270.dp).clip(shape)
                     .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
-                    .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
-                    .padding(14.dp, 9.dp)
+                    // tekan lama hanya untuk menu hapus di pesan sendiri
+                    .then(if (mine && !msg.deleted) Modifier.combinedClickable(onClick = {}, onLongClick = { menu = true }) else Modifier)
+                    .padding(12.dp, 7.dp)
             ) {
                 if (quote != null && !msg.deleted) {
                     Column(
-                        Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp))
-                            .background(content.copy(alpha = 0.12f)).padding(10.dp, 6.dp)
+                        Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(8.dp))
+                            .background(content.copy(alpha = 0.12f)).padding(8.dp, 4.dp)
                     ) {
-                        Text(quote.first, color = content, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(quote.second, color = faded, fontSize = 13.sp, maxLines = 2,
+                        Text(quote.first, color = content, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(quote.second, color = faded, fontSize = 12.sp, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Text(if (msg.deleted) "Pesan telah dihapus" else msg.text,
-                    color = if (msg.deleted) faded else content)
+                    color = if (msg.deleted) faded else content,
+                    fontSize = 14.sp, lineHeight = 19.sp)
                 Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp)
+                    Text(format(msg.time, "HH:mm"), color = faded, fontSize = 10.sp)
                     if (mine && !msg.deleted) {
                         // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
                         val tint = if (status == 2) Color(0xFF7DF9FF) else faded
-                        Box(Modifier.padding(start = 4.dp).width(20.dp)) {
-                            Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
+                        Box(Modifier.padding(start = 3.dp).width(17.dp)) {
+                            Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint)
                             if (status > 0) Icon(Icons.Filled.Check, null,
-                                Modifier.padding(start = 5.dp).size(14.dp), tint)
+                                Modifier.padding(start = 4.dp).size(12.dp), tint)
                         }
                     }
                 }
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Balas") }, onClick = { menu = false; onReply() })
                 if (mine) DropdownMenuItem(
                     text = { Text("Hapus untuk semua orang") },
                     onClick = { menu = false; onDelete() }
