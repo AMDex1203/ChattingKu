@@ -152,7 +152,12 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).clipToBounds()) {
         Column(Modifier.fillMaxSize()) {
-            if (lastTab != 3) Row(
+            var picked by remember { mutableStateOf<User?>(null) }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val chatOf = { id: String -> listOf(me, id).sorted().joinToString("_") }
+            val marked = picked
+            if (lastTab == 0 && marked != null) SelectionBar(me, marked) { picked = null }
+            else if (lastTab != 3) Row(
                 Modifier.fillMaxWidth().background(gradient).statusBarsPadding()
                     .height(60.dp).padding(start = 16.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -188,20 +193,26 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
             ) { tab ->
                 Column(Modifier.fillMaxSize()) {
                     when (tab) {
-                        0 -> PeopleList("Pesan", friends.filter(::matches), "Belum ada chat. Tambah teman dulu.", {
+                        0 -> PeopleList("Pesan", friends.filter(::matches)
+                            .sortedByDescending { ChatPrefs.pinned(context, chatOf(it.id)) }, "Belum ada chat. Tambah teman dulu.", {
                     Column {
                         UpdateRow()
                         Text("Pesan", Modifier.padding(16.dp, 8.dp), fontWeight = FontWeight.Bold)
                     }
                 }) { u ->
                             val info = chatInfo(me, u.id)
-                    PersonCard(u, info.text, { selectedId = u.id }, { onOpen(u) },
+                    // chat yang dihapus muncul lagi hanya bila ada pesan baru
+                    if (!(ChatPrefs.hidden(context, chatOf(u.id)) && info.date == null))
+                    PersonCard(u, info.text, { selectedId = u.id },
+                        { if (picked == null) { onOpen(u) } else { picked = if (picked?.id == u.id) null else u } },
+                        onLongClick = { picked = u }, selected = picked?.id == u.id,
                         lead = { if (info.mine) SentTicks(info.status) }) {
                         Column(horizontalAlignment = Alignment.End) {
                             info.date?.let {
                                 val today = format(it, "ddMMyy") == format(Date(), "ddMMyy")
                                 Text(format(it, if (today) "HH:mm" else "dd/MM"), color = muted, fontSize = 12.sp)
                             }
+                            if (ChatPrefs.pinned(context, chatOf(u.id))) PinIcon(muted, 16.dp)
                             if (info.unread > 0) Badge(containerColor = Color(0xFFE53935), contentColor = Color.White) {
                                 Text(if (info.unread >= 50) "50+" else "${info.unread}")
                             }
@@ -287,16 +298,20 @@ private fun PeopleList(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PersonCard(
     user: User, subtitle: String, onAvatar: () -> Unit, onClick: () -> Unit,
-    lead: @Composable () -> Unit = {}, trailing: @Composable () -> Unit = {}
+    lead: @Composable () -> Unit = {}, onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false, trailing: @Composable () -> Unit = {}
 ) {
     val now = rememberNow()
     val online = isOnline(user, now)
     Column {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 10.dp),
+            Modifier.fillMaxWidth()
+                .background(if (selected) Color(0x330072FF) else Color.Transparent)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(16.dp, 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {

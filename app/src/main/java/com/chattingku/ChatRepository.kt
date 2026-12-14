@@ -79,10 +79,13 @@ object ChatRepository {
     )
 
     private fun save(context: Context, chat: String, list: List<Message>) {
-        if (list.isEmpty()) return
+        // pesan yang sudah dibersihkan tidak disimpan lagi
+        val cleared = ChatPrefs.cleared(context, chat)
+        val fresh = list.filter { it.time.time > cleared }
+        if (fresh.isEmpty()) return
         val db = db(context)
         io.execute {
-            db.save(chat, list)
+            db.save(chat, fresh)
             Handler(Looper.getMainLooper()).post { version++ }
         }
     }
@@ -119,6 +122,18 @@ object ChatRepository {
             db.endTransaction()
         }
         Handler(Looper.getMainLooper()).post { version++ }
+    }
+
+    fun clearChat(context: Context, chat: String) {
+        val db = db(context)
+        io.execute {
+            val newest = db.load(chat, 1).firstOrNull()?.time?.time ?: return@execute
+            db.writableDatabase.delete("m", "chat = ?", arrayOf(chat))
+            Handler(Looper.getMainLooper()).post {
+                ChatPrefs.clear(context, chat, newest)
+                version++
+            }
+        }
     }
 
     suspend fun load(context: Context, chat: String, limit: Int) =
@@ -178,7 +193,8 @@ fun rememberMessages(chat: String, limit: Int, onError: (String) -> Unit = {}): 
         val reg = ChatRepository.sync(context, chat, { pending = it }, onError)
         onDispose { reg.remove() }
     }
-    return remember(local, pending) {
-        (pending + local).distinctBy { it.id }.sortedByDescending { it.time }
+    val cleared = ChatPrefs.cleared(context, chat)
+    return remember(local, pending, cleared) {
+        (pending + local).filter { it.time.time > cleared }.distinctBy { it.id }.sortedByDescending { it.time }
     }
 }
