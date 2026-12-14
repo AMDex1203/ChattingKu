@@ -1,6 +1,17 @@
 package com.chattingku
 
 import android.content.Context
+import java.io.File
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.MainScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.*
+import androidx.core.content.FileProvider
+import android.provider.Settings
+import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -31,8 +42,90 @@ import java.net.URL
 
 private var available by mutableStateOf<Update?>(null)
 
-private fun download(context: Context, url: String) =
-    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+private var dismissed by mutableStateOf(0)
+private var progress by mutableStateOf<Float?>(null) // null = tidak sedang mengunduh
+private var sizeText by mutableStateOf("")
+private var apk by mutableStateOf<File?>(null)
+private var failed by mutableStateOf("")
+private val updateScope = MainScope()
+
+// Unduh APK di dalam aplikasi; tetap berjalan walau dialog ditutup
+private fun downloadUpdate(context: Context, info: Update) {
+    if (progress != null) return
+    progress = 0f
+    failed = ""
+    sizeText = ""
+    val app = context.applicationContext
+    updateScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val folder = File(app.cacheDir, "update").apply { mkdirs() }
+                folder.listFiles()?.forEach { it.delete() }
+                val part = File(folder, "update.part")
+                val conn = URL(info.url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                check(conn.responseCode == 200) { "Server ${conn.responseCode}" }
+                val total = conn.contentLengthLong
+                var done = 0L
+                conn.inputStream.use { input ->
+                    part.outputStream().use { out ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            done += count
+                            if (total > 0) progress = done.toFloat() / total
+                            sizeText = "%.1f MB".format(done / 1048576f) +
+                                if (total > 0) " / %.1f MB".format(total / 1048576f) else ""
+                        }
+                    }
+                }
+                check(total <= 0 || done == total) { "Unduhan terputus" }
+                File(folder, "ChattingKu.apk").also { check(part.renameTo(it)) }
+            }
+        }
+        progress = null
+        result.onSuccess { apk = it; install(app, it) }
+            .onFailure { failed = "Gagal mengunduh. Periksa koneksi lalu coba lagi." }
+    }
+}
+
+private fun install(context: Context, file: File) {
+    val intent = if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+        // izin sekali saja: "Instal aplikasi tidak dikenal"
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+    } else {
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(FileProvider.getUriForFile(context, "${context.packageName}.files", file),
+                "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+// Bar gradasi yang bergerak halus dengan kilau berjalan
+@Composable
+private fun LoadingBar(value: Float) {
+    val smooth by animateFloatAsState(value, tween(300), label = "bar")
+    val shine by rememberInfiniteTransition(label = "shine").animateFloat(
+        -0.3f, 1.3f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "x"
+    )
+    Canvas(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Color(0xFFE3ECF7))) {
+        val filled = size.width * smooth
+        clipRect(right = filled) {
+            drawRect(Brush.horizontalGradient(listOf(Color(0xFF00B4FF), Color(0xFF0072FF), Color(0xFF6A5BFF))))
+            val x = filled * shine
+            drawRect(
+                Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.6f), Color.Transparent),
+                    startX = x - 60f, endX = x + 60f
+                )
+            )
+        }
+    }
+}
 
 private data class Update(val version: Int, val url: String, val notes: String)
 
@@ -53,7 +146,6 @@ private suspend fun findUpdate(): Update? = withContext(Dispatchers.IO) {
 fun UpdateDialog() {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var dismissed by remember { mutableStateOf(0) }
 
     // Cek saat aplikasi dibuka kembali, lalu tiap 15 menit selama masih terbuka
     LaunchedEffect(lifecycle) {
@@ -68,23 +160,45 @@ fun UpdateDialog() {
     val info = available ?: return
     if (dismissed == info.version) return
 
+    val busy = progress
+    val ready = apk
     AlertDialog(
         onDismissRequest = { dismissed = info.version },
-        title = { Text("Update tersedia") },
-        text = { Text("ChattingKu versi 1.0.${info.version} sudah ada.\n\n${info.notes}") },
-        confirmButton = { Button({ download(context, info.url) }) { Text("Update") } },
-        dismissButton = { TextButton({ dismissed = info.version }) { Text("Nanti") } }
+        icon = { Image(painterResource(R.drawable.logo), null, Modifier.size(64.dp).clip(CircleShape)) },
+        title = { Text(if (busy != null) "Mengunduh update" else "Update tersedia") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text("ChattingKu versi 1.0.${info.version}", fontWeight = FontWeight.SemiBold)
+                if (busy != null) {
+                    Spacer(Modifier.height(16.dp))
+                    LoadingBar(busy)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
+                        Text("${(busy * 100).toInt()}%", color = Color(0xFF0072FF), fontWeight = FontWeight.Bold)
+                        Text(sizeText, color = Color(0xFF6B7280), fontSize = 13.sp)
+                    }
+                } else if (ready != null) Text("Unduhan selesai. Ketuk Pasang untuk melanjutkan.")
+                else if (info.notes.isNotBlank()) Text(info.notes, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                if (failed.isNotEmpty()) Text(failed, color = Color.Red)
+            }
+        },
+        confirmButton = {
+            if (busy == null) Button({
+                if (ready != null && ready.exists()) install(context, ready) else downloadUpdate(context, info)
+            }) { Text(if (ready != null) "Pasang" else if (failed.isNotEmpty()) "Coba lagi" else "Update") }
+        },
+        dismissButton = {
+            TextButton({ dismissed = info.version }) { Text(if (busy != null) "Sembunyikan" else "Nanti") }
+        }
     )
 }
 
 // Baris pesan update di daftar chat
 @Composable
 fun UpdateRow() {
-    val context = LocalContext.current
     val info = available ?: return
     Column {
         Row(
-            Modifier.fillMaxWidth().clickable { download(context, info.url) }.padding(16.dp, 10.dp),
+            Modifier.fillMaxWidth().clickable { dismissed = 0 }.padding(16.dp, 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(painterResource(R.drawable.logo), null, Modifier.size(50.dp).clip(CircleShape))
