@@ -91,6 +91,7 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        HomeRefresh.now()
         val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val data = message.data
         val from = data["sender"] ?: return

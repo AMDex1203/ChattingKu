@@ -84,7 +84,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     }
     var error by remember { mutableStateOf("") }
     var limit by remember(chatId) { mutableStateOf(PAGE) }
-    val messages = rememberMessages(chatId, limit) { error = it }
+    val messages = rememberMessages(chatId, limit, onError = { error = it })
     var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var toDelete by remember { mutableStateOf<Message?>(null) }
@@ -124,7 +124,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     }
     LaunchedEffect(typingAt) {
         typing = typingAt > 0 && System.currentTimeMillis() - typingAt < 30_000
-        delay(6000)
+        delay(12_000)
         typing = false
     }
     // Tandai dibaca hanya saat chat benar-benar tampil
@@ -234,7 +234,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             text, {
                                 text = it.take(1000)
                                 if (text.isBlank()) setTyping(false)
-                                else if (System.currentTimeMillis() - sentTyping > 3000) setTyping(true)
+                                else if (System.currentTimeMillis() - sentTyping > 10_000) setTyping(true)
                             }, Modifier.weight(1f),
                             placeholder = { Text("Tulis pesan") }, maxLines = 4,
                             shape = RoundedCornerShape(28.dp),

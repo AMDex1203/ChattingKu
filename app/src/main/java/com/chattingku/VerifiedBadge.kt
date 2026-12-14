@@ -16,14 +16,19 @@ import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.math.*
 
+private val verifiedCache = mutableMapOf<String, Boolean>()
+
 // Centang biru: hanya admin yang bisa memberi, lewat koleksi "verified" di Firebase Console
 @Composable
 fun VerifiedBadge(uid: String, tint: Color = Color(0xFF1D9BF0)) {
-    var verified by remember(uid) { mutableStateOf(false) }
-    DisposableEffect(uid) {
-        val reg = FirebaseFirestore.getInstance().collection("verified").document(uid)
-            .addSnapshotListener { snap, _ -> verified = snap?.exists() == true }
-        onDispose { reg.remove() }
+    var verified by remember(uid) { mutableStateOf(verifiedCache[uid] == true) }
+    // dibaca sekali per sesi, tanpa listener
+    LaunchedEffect(uid) {
+        if (uid !in verifiedCache) FirebaseFirestore.getInstance().collection("verified").document(uid).get()
+            .addOnSuccessListener {
+                verifiedCache[uid] = it.exists()
+                verified = it.exists()
+            }
     }
     if (verified) AnimatedSeal(tint)
 }

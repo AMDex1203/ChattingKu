@@ -87,9 +87,9 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
             }?.forEach { it.delete() }
         }
     }
-    DisposableEffect(ids) {
+    DisposableEffect(ids, HomeRefresh.tick) {
         val regs = ids.map { id ->
-            db.collection("statuses").document(id).addSnapshotListener { snap, _ ->
+            watch(db.collection("statuses").document(id), id == myself.id) { snap ->
                 val text = snap?.getString("text") ?: ""
                 val media = snap?.getString("media") ?: ""
                 val time = snap?.getTimestamp("time", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()
@@ -98,7 +98,7 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
                 ) statuses + (id to Status(text, time, media, snap?.getBoolean("video") == true)) else statuses - id
             }
         }
-        onDispose { regs.forEach { it.remove() } }
+        onDispose { regs.forEach { it?.remove() } }
     }
 
     val mine = statuses[myself.id]

@@ -98,11 +98,11 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     var searching by remember(lastTab) { mutableStateOf(false) }
 
     DisposableEffect(me) {
-        val a = db.collection("users").addSnapshotListener { snap, e ->
-            if (e != null) error = e.localizedMessage ?: "Gagal memuat"
-            if (snap != null) {
-                users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
-                myUsername = snap.documents.firstOrNull { it.id == me }?.getString("username") ?: ""
+        // hanya profil sendiri yang dipantau
+        val a = db.collection("users").document(me).addSnapshotListener { snap, _ ->
+            if (snap != null && snap.exists()) {
+                users = (users.filter { it.id != me } + snap.toUser()).sortedBy { it.name.lowercase() }
+                myUsername = snap.getString("username") ?: ""
             }
         }
         val c = db.collection("users").document(me).collection("requests")
@@ -115,6 +115,14 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 if (snap != null) friendSince = snap.documents.associate { it.id to it.time("since") }
             }
         onDispose { a.remove(); b.remove(); c.remove() }
+    }
+
+    LaunchedEffect(me, HomeRefresh.tick, requestIds, friendSince.keys) {
+        db.collection("users").get()
+            .addOnSuccessListener { snap ->
+                users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
+            }
+            .addOnFailureListener { error = it.localizedMessage ?: "Gagal memuat" }
     }
 
     val myself = users.firstOrNull { it.id == me } ?: User(me, "")
@@ -365,24 +373,29 @@ private fun SentTicks(status: Int) {
 
 @Composable
 private fun chatInfo(me: String, other: String): ChatInfo {
-    val docs = rememberMessages(listOf(me, other).sorted().joinToString("_"), PAGE)
+    val chatId = listOf(me, other).sorted().joinToString("_")
+    val docs = rememberMessages(chatId, PAGE, live = false)
     var readAt by remember(other) { mutableStateOf<Long?>(null) }
     var otherDelivered by remember(other) { mutableStateOf(0L) }
     var otherRead by remember(other) { mutableStateOf(0L) }
-    DisposableEffect(other) {
-        val chat = FirebaseFirestore.getInstance().collection("chats")
-            .document(listOf(me, other).sorted().joinToString("_"))
-        chat.collection("state").document(me)
-            .set(mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), SetOptions.merge())
-        val b = chat.collection("state").document(me).addSnapshotListener { snap, _ ->
-            if (snap != null) readAt = snap.time("readAt")?.time ?: 0L
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val newest = docs.firstOrNull()
+    LaunchedEffect(other, HomeRefresh.tick, newest?.id) {
+        val states = FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("state")
+        states.document(me).get().addOnSuccessListener { readAt = it.time("readAt")?.time ?: 0L }
+        states.document(other).get().addOnSuccessListener {
+            otherDelivered = it.time("deliveredAt")?.time ?: 0L
+            otherRead = it.time("readAt")?.time ?: 0L
         }
-        // status pesan kita: sudah sampai/dibaca oleh lawan chat
-        val c = chat.collection("state").document(other).addSnapshotListener { snap, _ ->
-            otherDelivered = snap?.time("deliveredAt")?.time ?: 0L
-            otherRead = snap?.time("readAt")?.time ?: 0L
+        // tandai "sampai" hanya bila ada pesan masuk yang benar-benar baru
+        val marks = context.getSharedPreferences("delivered", android.content.Context.MODE_PRIVATE)
+        if (newest != null && newest.senderId == other && newest.time.time > marks.getLong(chatId, 0L)) {
+            states.document(me).set(
+                mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
+                SetOptions.merge()
+            )
+            marks.edit().putLong(chatId, newest.time.time).apply()
         }
-        onDispose { b.remove(); c.remove() }
     }
     val last = docs.firstOrNull()
     val text = when {

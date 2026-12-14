@@ -173,6 +173,13 @@ object ChatRepository {
         }
     }
 
+    // Beranda: sekali baca, hanya pesan yang lebih baru dari salinan lokal
+    suspend fun fetchNew(context: Context, chat: String) {
+        val newest = load(context, chat, 1).firstOrNull()?.time
+        val request = if (newest == null) query(chat) else query(chat).whereGreaterThan("time", Timestamp(newest))
+        request.get().addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
+    }
+
     // Scroll ke atas: ambil 30 pesan lebih lama dari server
     fun loadOlder(context: Context, chat: String, before: Date) {
         query(chat).startAfter(Timestamp(before)).get().addOnSuccessListener { snap ->
@@ -182,16 +189,20 @@ object ChatRepository {
 }
 
 @Composable
-fun rememberMessages(chat: String, limit: Int, onError: (String) -> Unit = {}): List<Message> {
+fun rememberMessages(
+    chat: String, limit: Int, live: Boolean = true, onError: (String) -> Unit = {}
+): List<Message> {
     val context = LocalContext.current
     var local by remember(chat) { mutableStateOf(listOf<Message>()) }
     var pending by remember(chat) { mutableStateOf(listOf<Message>()) }
     LaunchedEffect(chat, limit, ChatRepository.version) {
         local = ChatRepository.load(context, chat, limit)
     }
-    DisposableEffect(chat) {
+    if (live) DisposableEffect(chat) {
         val reg = ChatRepository.sync(context, chat, { pending = it }, onError)
         onDispose { reg.remove() }
+    } else LaunchedEffect(chat, HomeRefresh.tick) {
+        ChatRepository.fetchNew(context, chat)
     }
     val cleared = ChatPrefs.cleared(context, chat)
     return remember(local, pending, cleared) {

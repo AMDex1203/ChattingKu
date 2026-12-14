@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         NotifyService.appVisible = true
+        HomeRefresh.now()
     }
 
     override fun onStop() {
