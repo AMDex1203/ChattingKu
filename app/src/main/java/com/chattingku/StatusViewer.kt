@@ -1,6 +1,11 @@
 package com.chattingku
 
 import android.content.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import android.widget.FrameLayout
+import android.view.Gravity
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -168,24 +173,35 @@ internal fun StatusViewer(
         panel = ""
     }
 
+    // diukur di jendela utama, karena di dalam dialog nilainya bisa nol
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().imePadding()) {
+        FullScreenDialog()
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val ready = file
                 if (status.media.isEmpty()) Text(status.text, Modifier.padding(24.dp),
                     color = Color.White, fontSize = 24.sp, textAlign = TextAlign.Center)
                 else if (ready == null) CircularProgressIndicator()
                 else if (status.video) AndroidView({ ctx ->
-                    VideoView(ctx).apply {
+                    val video = FillVideoView(ctx).apply {
                         setVideoPath(ready.path)
-                        setOnPreparedListener { if (!stopped) start() }
+                        setOnPreparedListener {
+                            setVideoSize(it.videoWidth, it.videoHeight)
+                            if (!stopped) start()
+                        }
                         setOnCompletionListener { onClose() }
                         player = this
                     }
-                }, Modifier.fillMaxWidth())
+                    FrameLayout(ctx).apply {
+                        addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                    }
+                }, Modifier.fillMaxSize())
                 else {
                     val image = remember(ready) { BitmapFactory.decodeFile(ready.path)?.asImageBitmap() }
-                    if (image != null) Image(image, null, Modifier.fillMaxSize())
+                    if (image != null) Image(image, null, Modifier.fillMaxSize(),
+                        contentScale = if (image.height > image.width) ContentScale.Crop else ContentScale.Fit)
                 }
             }
             // geser ke atas untuk membalas, ke bawah untuk menutup
@@ -199,9 +215,12 @@ internal fun StatusViewer(
                 ) { _, amount -> drag += amount }
             }.clickable(enabled = panel == "reply") { panel = "" })
 
-            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Column(Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
+                .padding(start = 12.dp, end = 12.dp, top = top + 8.dp, bottom = 24.dp)) {
                 LinearProgressIndicator({ progress }, Modifier.fillMaxWidth().height(3.dp),
-                    color = Color.White, trackColor = Color.White.copy(alpha = 0.3f))
+                    color = Color.White, trackColor = Color.White.copy(alpha = 0.3f),
+                    gapSize = 0.dp, drawStopIndicator = {})
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(user, 40)
                     Text(user.name, Modifier.weight(1f).padding(start = 10.dp),
@@ -224,9 +243,12 @@ internal fun StatusViewer(
                 }
             }
 
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 88.dp),
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                .then(if (panel == "reply") Modifier.imePadding() else Modifier.padding(bottom = bottom))
+                .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                if (status.media.isNotEmpty() && status.text.isNotEmpty())
+                if (panel != "reply" && status.media.isNotEmpty() && status.text.isNotEmpty())
                     Text(status.text, color = Color.White, textAlign = TextAlign.Center)
                 if (mine) Row(Modifier.fillMaxWidth().clickable { panel = "viewers" }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -235,7 +257,11 @@ internal fun StatusViewer(
                 } else if (panel == "reply") Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(reply, { reply = it.take(800) }, Modifier.weight(1f),
                         placeholder = { Text("Balas…") }, maxLines = 4,
-                        colors = OutlinedTextFieldDefaults.colors(
+                        shape = RoundedCornerShape(26.dp), colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.Black.copy(alpha = 0.7f),
+                            unfocusedContainerColor = Color.Black.copy(alpha = 0.7f),
+                            focusedPlaceholderColor = Color.LightGray,
+                            unfocusedPlaceholderColor = Color.LightGray,
                             focusedTextColor = Color.White, unfocusedTextColor = Color.White))
                     IconButton({ sendReply() }, enabled = reply.isNotBlank()) {
                         Icon(Icons.Filled.Send, "Kirim", tint = Color.White)
