@@ -1,6 +1,7 @@
 package com.chattingku
 
 import android.content.Context
+import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.MainScope
@@ -42,7 +43,6 @@ import java.net.URL
 
 private var available by mutableStateOf<Update?>(null)
 
-private var dismissed by mutableStateOf(0)
 private var progress by mutableStateOf<Float?>(null) // null = tidak sedang mengunduh
 private var sizeText by mutableStateOf("")
 private var apk by mutableStateOf<File?>(null)
@@ -149,26 +149,36 @@ fun UpdateDialog() {
 
     // Cek saat aplikasi dibuka kembali, lalu tiap 15 menit selama masih terbuka
     LaunchedEffect(lifecycle) {
+        // ingat update wajib, supaya tidak bisa dilewati dengan mematikan internet
+        val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
+        val saved = prefs.getInt("version", 0)
+        if (saved > BuildConfig.VERSION_CODE) available =
+            Update(saved, prefs.getString("url", "") ?: "", prefs.getString("notes", "") ?: "")
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                findUpdate()?.let { available = it }
+                findUpdate()?.let {
+                    available = it
+                    prefs.edit().putInt("version", it.version).putString("url", it.url)
+                        .putString("notes", it.notes).apply()
+                }
                 delay(15 * 60 * 1000L)
             }
         }
     }
 
     val info = available ?: return
-    if (dismissed == info.version) return
 
     val busy = progress
     val ready = apk
     AlertDialog(
-        onDismissRequest = { dismissed = info.version },
+        // wajib: tidak bisa ditutup dengan tombol kembali atau ketuk di luar
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         icon = { Image(painterResource(R.drawable.logo), null, Modifier.size(64.dp).clip(CircleShape)) },
-        title = { Text(if (busy != null) "Mengunduh update" else "Update tersedia") },
+        title = { Text(if (busy != null) "Mengunduh update" else "Update wajib") },
         text = {
             Column(Modifier.fillMaxWidth()) {
-                Text("ChattingKu versi 1.0.${info.version}", fontWeight = FontWeight.SemiBold)
+                Text("Pasang ChattingKu versi 1.0.${info.version} untuk melanjutkan.", fontWeight = FontWeight.SemiBold)
                 if (busy != null) {
                     Spacer(Modifier.height(16.dp))
                     LoadingBar(busy)
@@ -186,8 +196,11 @@ fun UpdateDialog() {
                 if (ready != null && ready.exists()) install(context, ready) else downloadUpdate(context, info)
             }) { Text(if (ready != null) "Pasang" else if (failed.isNotEmpty()) "Coba lagi" else "Update") }
         },
+        // cadangan bila unduhan di aplikasi gagal, agar pengguna tidak terkunci
         dismissButton = {
-            TextButton({ dismissed = info.version }) { Text(if (busy != null) "Sembunyikan" else "Nanti") }
+            if (failed.isNotEmpty() && busy == null) TextButton({
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
+            }) { Text("Lewat browser") }
         }
     )
 }
@@ -198,7 +211,7 @@ fun UpdateRow() {
     val info = available ?: return
     Column {
         Row(
-            Modifier.fillMaxWidth().clickable { dismissed = 0 }.padding(16.dp, 10.dp),
+            Modifier.fillMaxWidth().padding(16.dp, 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(painterResource(R.drawable.logo), null, Modifier.size(50.dp).clip(CircleShape))

@@ -264,7 +264,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     val day = format(msg.time, "d MMMM yyyy")
                     val older = messages.getOrNull(i + 1)
                     // pesan lain ikut bergeser halus, pesan baru memantul masuk
-                    Column(Modifier.animateItem().fillMaxWidth().popIn(msg, msg.senderId == me, pop)) {
+                    Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).fillMaxWidth().popIn(msg, msg.senderId == me, pop)) {
                         if (older == null || format(older.time, "d MMMM yyyy") != day) {
                             Text(
                                 day, fontSize = 12.sp, color = muted,

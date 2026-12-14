@@ -151,7 +151,8 @@ object ChatRepository {
             if (e != null) onError(e.localizedMessage ?: "Gagal memuat")
             if (snap == null) return@addSnapshotListener
             val (pending, saved) = snap.documents.partition { it.metadata.hasPendingWrites() }
-            onPending(pending.map { it.toMessage() })
+            // semua hasil snapshot, agar pesan tidak hilang sesaat selagi disimpan
+            onPending(snap.documents.map { it.toMessage() })
             save(context, chat, saved.map { it.toMessage() })
             if (first && !snap.metadata.isFromCache && saved.isNotEmpty()) {
                 first = false
