@@ -89,6 +89,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var toDelete by remember { mutableStateOf<Message?>(null) }
     val list = rememberLazyListState()
+    val pop = remember(chatId) { PopTracker() }
+    pop.start(messages)
     val db = FirebaseFirestore.getInstance()
     val states = remember(chatId) { db.collection("chats").document(chatId).collection("state") }
     var live by remember { mutableStateOf(partner) }
@@ -261,7 +263,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                 itemsIndexed(messages, key = { _, m -> m.id }) { i, msg ->
                     val day = format(msg.time, "d MMMM yyyy")
                     val older = messages.getOrNull(i + 1)
-                    Column(Modifier.fillMaxWidth()) {
+                    // pesan lain ikut bergeser halus, pesan baru memantul masuk
+                    Column(Modifier.animateItem().fillMaxWidth().popIn(msg, msg.senderId == me, pop)) {
                         if (older == null || format(older.time, "d MMMM yyyy") != day) {
                             Text(
                                 day, fontSize = 12.sp, color = muted,
