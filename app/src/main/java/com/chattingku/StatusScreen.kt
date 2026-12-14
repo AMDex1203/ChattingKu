@@ -82,7 +82,7 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
     // bersihkan salinan status di HP yang sudah lewat 24 jam
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            context.cacheDir.listFiles()?.filter {
+            mediaFolder(context, "Files/.status").listFiles()?.filter {
                 it.name.startsWith("status_") && System.currentTimeMillis() - it.lastModified() > DAY
             }?.forEach { it.delete() }
         }
@@ -177,7 +177,7 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
                 OutlinedButton({
                     picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo))
                 }, enabled = !busy) { Text(if (picked == null) "Pilih foto / video" else "Media dipilih ✓ (ganti)") }
-                Text("Terhapus otomatis setelah 24 jam. Video maks. 20 MB.", fontSize = 12.sp)
+                Text("Terhapus otomatis setelah 24 jam. Video dikompres sebelum diunggah.", fontSize = 12.sp)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (error.isNotEmpty()) Text(error, color = Color.Red)
             }
@@ -236,10 +236,12 @@ private fun StatusCard(
 }
 
 internal fun downloadStatus(context: Context, url: String): File {
-    val target = File(context.cacheDir, "status_" + url.substringAfterLast('/'))
+    val folder = mediaFolder(context, "Files/.status")
+    File(folder, ".nomedia").createNewFile()
+    val target = File(folder, "status_" + url.substringAfterLast('/'))
     if (!target.exists()) {
         // file sementara unik agar kartu dan penampil tidak saling menimpa
-        val part = File.createTempFile("status_", ".part", context.cacheDir)
+        val part = File.createTempFile("status_", ".part", folder)
         URL(url).openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
         part.renameTo(target)
     }
@@ -253,10 +255,19 @@ private fun idToken(): String {
 
 private fun upload(context: Context, uri: Uri, video: Boolean): String {
     fun open() = context.contentResolver.openInputStream(uri) ?: error("File tidak bisa dibuka")
+    var type = context.contentResolver.getType(uri) ?: "application/octet-stream"
     val bytes = if (video) {
         val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
-        if (size > MAX_BYTES) error("Video terlalu besar (maks. 20 MB)")
-        open().use { it.readBytes() }
+        val small = compressVideo(context, uri)
+        if (small != null && (size <= 0L || small.length() < size)) {
+            if (small.length() > MAX_BYTES) error("Video terlalu panjang (maks. sekitar 1 menit)")
+            type = "video/mp4"
+            small.readBytes().also { small.delete() }
+        } else {
+            small?.delete()
+            if (size > MAX_BYTES) error("Video terlalu besar (maks. 20 MB)")
+            open().use { it.readBytes() }
+        }
     } else {
         // perkecil foto dan luruskan orientasi kamera
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -271,7 +282,11 @@ private fun upload(context: Context, uri: Uri, video: Boolean): String {
         val degrees = when (turn) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
         val upright = Bitmap.createBitmap(source, 0, 0, source.width, source.height,
             Matrix().apply { postRotate(degrees) }, true)
-        ByteArrayOutputStream().also { upright.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        val scale = minOf(1f, 1280f / maxOf(upright.width, upright.height))
+        val resized = Bitmap.createScaledBitmap(upright,
+            (upright.width * scale).toInt(), (upright.height * scale).toInt(), true)
+        type = "image/jpeg"
+        ByteArrayOutputStream().also { resized.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     }
     if (bytes.size > MAX_BYTES) error("File terlalu besar (maks. 20 MB)")
     val conn = URL("$PUSH_URL/media").openConnection() as HttpURLConnection
@@ -279,7 +294,7 @@ private fun upload(context: Context, uri: Uri, video: Boolean): String {
     conn.doOutput = true
     conn.setFixedLengthStreamingMode(bytes.size)
     conn.setRequestProperty("Authorization", "Bearer ${idToken()}")
-    conn.setRequestProperty("Content-Type", context.contentResolver.getType(uri) ?: "application/octet-stream")
+    conn.setRequestProperty("Content-Type", type)
     conn.outputStream.use { it.write(bytes) }
     if (conn.responseCode != 200) error("Upload gagal (${conn.responseCode})")
     val url = JSONObject(conn.inputStream.bufferedReader().readText()).getString("url")

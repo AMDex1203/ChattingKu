@@ -1,0 +1,69 @@
+package com.chattingku
+
+import android.content.Context
+import android.util.Base64
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import java.io.File
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+// Folder Android/media/<paket>/..., terlihat di File Manager seperti milik WhatsApp
+fun mediaFolder(context: Context, name: String): File =
+    File(context.externalMediaDirs.firstOrNull { it != null } ?: context.filesDir, name).apply { mkdirs() }
+
+// Cadangan chat terenkripsi di folder Backup. Kuncinya disimpan di akun pengguna (Firestore).
+object ChatBackup {
+    private val io = Executors.newSingleThreadExecutor()
+
+    fun restore(context: Context) = run(context.applicationContext, save = false)
+
+    fun backup(context: Context) = run(context.applicationContext, save = true)
+
+    private fun run(context: Context, save: Boolean) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        io.execute {
+            runCatching {
+                val prefs = context.getSharedPreferences("backup", Context.MODE_PRIVATE)
+                val file = File(mediaFolder(context, "Backup"), "chat_$uid.bak")
+                // pulihkan dulu (sekali), agar cadangan lama tidak tertimpa data kosong
+                if (!prefs.getBoolean("restored_$uid", false)) {
+                    if (file.exists()) {
+                        val bytes = file.readBytes()
+                        val plain = cipher(Cipher.DECRYPT_MODE, key(context, uid), bytes.copyOf(12))
+                            .doFinal(bytes, 12, bytes.size - 12)
+                        ChatRepository.importRows(context, String(plain))
+                    }
+                    prefs.edit().putBoolean("restored_$uid", true).apply()
+                }
+                if (!save) return@runCatching
+                val rows = ChatRepository.exportRows(context, uid) ?: return@runCatching
+                val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+                val temp = File(file.path + ".tmp")
+                temp.writeBytes(iv + cipher(Cipher.ENCRYPT_MODE, key(context, uid), iv).doFinal(rows.toByteArray()))
+                temp.renameTo(file)
+            }
+        }
+    }
+
+    private fun cipher(mode: Int, key: ByteArray, iv: ByteArray) = Cipher.getInstance("AES/GCM/NoPadding")
+        .apply { init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv)) }
+
+    private fun key(context: Context, uid: String): ByteArray {
+        val prefs = context.getSharedPreferences("backup", Context.MODE_PRIVATE)
+        prefs.getString("key_$uid", null)?.let { return Base64.decode(it, Base64.NO_WRAP) }
+        val doc = FirebaseFirestore.getInstance().collection("backupKeys").document(uid)
+        val saved = Tasks.await(doc.get(Source.SERVER), 15, TimeUnit.SECONDS).getString("key")
+        val text = saved ?: Base64.encodeToString(
+            ByteArray(32).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP
+        ).also { Tasks.await(doc.set(mapOf("key" to it)), 15, TimeUnit.SECONDS) }
+        prefs.edit().putString("key_$uid", text).apply()
+        return Base64.decode(text, Base64.NO_WRAP)
+    }
+}

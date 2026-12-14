@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         NotifyService.appVisible = false
+        ChatBackup.backup(this)
         super.onStop()
     }
 
@@ -33,6 +34,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         createMessageChannel(this)
+        val app = applicationContext
+        com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener { ChatBackup.restore(app) }
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF0288D1))) {
                 App()

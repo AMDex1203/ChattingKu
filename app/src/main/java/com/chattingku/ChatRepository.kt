@@ -12,6 +12,8 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Date
 import java.util.concurrent.Executors
 
@@ -60,6 +62,7 @@ object ChatRepository {
     var version by mutableIntStateOf(0)
         private set
 
+    @Synchronized
     private fun db(context: Context) =
         store ?: MessageStore(context.applicationContext).also { store = it }
 
@@ -82,6 +85,40 @@ object ChatRepository {
             db.save(chat, list)
             Handler(Looper.getMainLooper()).post { version++ }
         }
+    }
+
+    fun exportRows(context: Context, uid: String): String? {
+        val rows = JSONArray()
+        db(context).readableDatabase.rawQuery(
+            "SELECT chat, id, sender, body, time, reply, deleted FROM m", null
+        ).use { c ->
+            while (c.moveToNext()) {
+                if (uid !in c.getString(0).split("_")) continue
+                rows.put(JSONArray().apply {
+                    repeat(7) { put(if (c.isNull(it)) JSONObject.NULL else c.getString(it)) }
+                })
+            }
+        }
+        return if (rows.length() == 0) null else rows.toString()
+    }
+
+    fun importRows(context: Context, text: String) {
+        val columns = listOf("chat", "id", "sender", "body", "time", "reply", "deleted")
+        val db = db(context).writableDatabase
+        val rows = JSONArray(text)
+        db.beginTransaction()
+        try {
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONArray(i)
+                db.insertWithOnConflict("m", null, ContentValues().apply {
+                    columns.forEachIndexed { n, name -> if (!row.isNull(n)) put(name, row.getString(n)) }
+                }, SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        Handler(Looper.getMainLooper()).post { version++ }
     }
 
     suspend fun load(context: Context, chat: String, limit: Int) =
