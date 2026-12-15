@@ -343,7 +343,7 @@ private fun Bubble(
 ) {
     var menu by remember { mutableStateOf(false) }
     // gaya WhatsApp: sudut 8dp, pesan pertama dalam satu rangkaian punya "ekor" di sudut atas
-    val corner = 8.dp
+    val corner = 12.dp
     val shape = RoundedCornerShape(
         topStart = if (!mine && first) 0.dp else corner, topEnd = if (mine && first) 0.dp else corner,
         bottomStart = corner, bottomEnd = corner
@@ -352,20 +352,20 @@ private fun Bubble(
     val content = if (mine) Color.White else Color(0xFF1F2937)
     val faded = content.copy(alpha = 0.7f)
 
-    Box(Modifier.fillMaxWidth().padding(top = if (first) 7.dp else 1.dp, bottom = 1.dp, start = 8.dp, end = 8.dp),
+    Box(Modifier.fillMaxWidth().padding(top = if (first) 8.dp else 2.dp, bottom = 2.dp, start = 10.dp, end = 10.dp),
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(Modifier.widthIn(max = maxWidth).drawBehind {
             if (first) {
-                val w = 8.dp.toPx(); val h = 10.dp.toPx()
+                val w = 9.dp.toPx(); val h = 11.dp.toPx(); val c = 2.dp.toPx()
                 val tail = Path()
                 if (mine) {
-                    tail.moveTo(size.width - 1.dp.toPx(), 0f)
+                    tail.moveTo(size.width - 2.dp.toPx(), 0f)
                     tail.lineTo(size.width + w, 0f)
-                    tail.lineTo(size.width - 1.dp.toPx(), h)
+                    tail.quadraticBezierTo(size.width + c, c, size.width - 2.dp.toPx(), h)
                 } else {
-                    tail.moveTo(1.dp.toPx(), 0f)
+                    tail.moveTo(2.dp.toPx(), 0f)
                     tail.lineTo(-w, 0f)
-                    tail.lineTo(1.dp.toPx(), h)
+                    tail.quadraticBezierTo(-c, c, 2.dp.toPx(), h)
                 }
                 tail.close()
                 if (mine) drawPath(tail, blue) else drawPath(tail, Color.White)
@@ -377,7 +377,7 @@ private fun Bubble(
                     .clip(shape)
                     .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
                     .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
-                    .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 4.dp)
+                    .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)
             ) {
                 if (quote != null && !msg.deleted) {
                     // kutipan ala WhatsApp: garis aksen di kiri, selebar gelembung
@@ -402,7 +402,7 @@ private fun Bubble(
                 } else {
                     // jam dan centang menempel di ujung baris terakhir, seperti WhatsApp
                     val body = if (msg.deleted) "Pesan telah dihapus" else msg.text
-                    val metaWidth = if (mine && !msg.deleted) 62.dp else 38.dp
+                    val metaWidth = if (mine && !msg.deleted) 66.dp else 42.dp
                     val text = buildAnnotatedString {
                         append(body)
                         append(" ")
@@ -411,7 +411,7 @@ private fun Bubble(
                     Box {
                         Text(
                             text, color = if (msg.deleted) faded else content,
-                            fontSize = 16.sp, lineHeight = 21.sp,
+                            fontSize = 17.sp, lineHeight = 23.sp,
                             inlineContent = mapOf("meta" to InlineTextContent(
                                 Placeholder(with(LocalDensity.current) { metaWidth.toSp() }, 12.sp,
                                     PlaceholderVerticalAlign.TextBottom)
@@ -435,7 +435,7 @@ private fun Bubble(
 @Composable
 private fun MessageMeta(msg: Message, mine: Boolean, status: Int, faded: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp, lineHeight = 13.sp)
+        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 12.sp, lineHeight = 14.sp)
         if (mine && !msg.deleted) {
             // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
             val tint = if (status == 2) Color(0xFF7DF9FF) else faded

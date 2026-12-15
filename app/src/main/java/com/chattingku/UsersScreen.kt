@@ -724,11 +724,11 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
 private fun FooterBar(myself: User, pending: Int) {
     val shape = RoundedCornerShape(28.dp)
     // bagian luar kapsul transparan; kapsulnya sendiri agak tembus pandang
-    // turun mendekati tepi bawah: kurangi jarak dari area gestur sistem
+    // tepat di atas garis gestur sistem, tidak menimpanya
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Row(
         Modifier.fillMaxWidth()
-            .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = (navInset - 14.dp).coerceAtLeast(0.dp) + 2.dp)
+            .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = navInset + 2.dp)
             .clip(shape).background(Color.White.copy(alpha = 0.78f))
             .border(1.dp, Color.White, shape).padding(horizontal = 4.dp, vertical = 5.dp)
     ) {
