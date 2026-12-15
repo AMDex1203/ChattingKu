@@ -201,8 +201,8 @@ fun rememberVoiceRecorder(me: String, chatId: String): Pair<VoiceRecorder, () ->
 }
 
 @Composable
-fun MicIcon(color: Color, size: androidx.compose.ui.unit.Dp = 24.dp) {
-    Canvas(Modifier.size(size)) {
+fun MicIcon(color: Color, iconSize: androidx.compose.ui.unit.Dp = 24.dp) {
+    Canvas(Modifier.size(iconSize)) {
         val w = size.width
         val line = Stroke(w * 0.09f)
         drawRoundRect(color, Offset(w * 0.36f, w * 0.06f), Size(w * 0.28f, w * 0.52f), CornerRadius(w * 0.14f))

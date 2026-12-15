@@ -288,7 +288,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             )
                         }
                         Bubble(
-                            msg, mine = msg.senderId == me,
+                            msg, mine = msg.senderId == me, partner = partner,
                             status = when {
                                 msg.time.time <= readAt -> 2
                                 msg.time.time <= deliveredAt -> 1
@@ -329,7 +329,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 @Composable
 private fun Bubble(
     msg: Message, mine: Boolean, status: Int, quote: Pair<String, String>?,
-    onReply: () -> Unit, onDelete: () -> Unit
+    partner: User, onReply: () -> Unit, onDelete: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(
