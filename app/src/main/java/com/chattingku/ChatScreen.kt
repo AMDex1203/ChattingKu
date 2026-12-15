@@ -14,6 +14,7 @@ import androidx.compose.foundation.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -105,8 +106,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val db = FirebaseFirestore.getInstance()
     val states = remember(chatId) { db.collection("chats").document(chatId).collection("state") }
     var live by remember { mutableStateOf(partner) }
-    var deliveredAt by remember { mutableStateOf(0L) }
-    var readAt by remember { mutableStateOf(0L) }
+    ReceiptCache.init(LocalContext.current)
+    var deliveredAt by remember(chatId) { mutableStateOf(ReceiptCache.delivered(chatId)) }
+    var readAt by remember(chatId) { mutableStateOf(ReceiptCache.read(chatId)) }
     var typingAt by remember { mutableStateOf(0L) }
     var typing by remember { mutableStateOf(false) }
     var sentTyping by remember { mutableStateOf(0L) }
@@ -125,8 +127,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         val a = db.collection("users").document(partner.id)
             .addSnapshotListener { snap, _ -> if (snap != null && snap.exists()) live = snap.toUser() }
         val b = states.document(partner.id).addSnapshotListener { snap, _ ->
-            deliveredAt = snap?.getTimestamp("deliveredAt")?.toDate()?.time ?: 0L
-            readAt = snap?.getTimestamp("readAt")?.toDate()?.time ?: 0L
+            ReceiptCache.update(
+                chatId,
+                snap?.getTimestamp("deliveredAt")?.toDate()?.time ?: 0L,
+                snap?.getTimestamp("readAt")?.toDate()?.time ?: 0L
+            )
+            deliveredAt = ReceiptCache.delivered(chatId)
+            readAt = ReceiptCache.read(chatId)
             typingAt = snap?.getTimestamp("typingAt")?.toDate()?.time ?: 0L
         }
         onDispose {
@@ -144,8 +151,11 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     LaunchedEffect(messages) {
         val last = messages.firstOrNull { it.senderId == partner.id } ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val time = Timestamp(last.time)
-            states.document(me).set(mapOf("readAt" to time, "deliveredAt" to time), SetOptions.merge())
+            // tulis hanya bila ada pesan lawan yang lebih baru dari yang pernah ditandai
+            if (ReceiptCache.shouldWriteRead(chatId, last.time.time)) {
+                val time = Timestamp(last.time)
+                states.document(me).set(mapOf("readAt" to time, "deliveredAt" to time), SetOptions.merge())
+            }
         }
     }
 

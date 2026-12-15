@@ -382,16 +382,18 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     val chatId = listOf(me, other).sorted().joinToString("_")
     val docs = rememberMessages(chatId, PAGE, live = false)
     var readAt by remember(other) { mutableStateOf<Long?>(null) }
-    var otherDelivered by remember(other) { mutableStateOf(0L) }
-    var otherRead by remember(other) { mutableStateOf(0L) }
+    ReceiptCache.init(androidx.compose.ui.platform.LocalContext.current)
+    var otherDelivered by remember(chatId) { mutableStateOf(ReceiptCache.delivered(chatId)) }
+    var otherRead by remember(chatId) { mutableStateOf(ReceiptCache.read(chatId)) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val newest = docs.firstOrNull()
     LaunchedEffect(other, HomeRefresh.tick, newest?.id) {
         val states = FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("state")
         states.document(me).get().addOnSuccessListener { readAt = it.time("readAt")?.time ?: 0L }
         states.document(other).get().addOnSuccessListener {
-            otherDelivered = it.time("deliveredAt")?.time ?: 0L
-            otherRead = it.time("readAt")?.time ?: 0L
+            ReceiptCache.update(chatId, it.time("deliveredAt")?.time ?: 0L, it.time("readAt")?.time ?: 0L)
+            otherDelivered = ReceiptCache.delivered(chatId)
+            otherRead = ReceiptCache.read(chatId)
         }
         // tandai "sampai" hanya bila ada pesan masuk yang benar-benar baru
         val marks = context.getSharedPreferences("delivered", android.content.Context.MODE_PRIVATE)
