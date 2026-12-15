@@ -74,10 +74,7 @@ private val gradient = Brush.linearGradient(
 private val pageColor = Color(0xFFF3F6FC)
 private val muted = Color(0xFF6B7280)
 const val DEFAULT_ABOUT = "Hai, saya pakai ChattingKu"
-private val tabs = listOf(
-    Icons.Filled.Home to "Beranda", Icons.Filled.AddCircle to "Tambah",
-    Icons.Filled.Star to "Status", Icons.Filled.Person to "Profil"
-)
+private val tabs = listOf("Beranda", "Tambah", "Status", "Profil")
 
 private fun format(date: Date, pattern: String) =
     SimpleDateFormat(pattern, Locale("id", "ID")).format(date)
@@ -187,7 +184,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
                     )
                 ) else Text(
-                    if (lastTab == 0) "ChattingKu" else tabs[lastTab].second,
+                    if (lastTab == 0) "ChattingKu" else tabs[lastTab],
                     Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold
                 )
                 if (lastTab == 0) IconButton({ searching = !searching; query = "" }) {
@@ -724,43 +721,44 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
 
 @Composable
 private fun FooterBar(myself: User, pending: Int) {
+    val shape = RoundedCornerShape(30.dp)
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 8.dp)
-            .clip(CircleShape).background(Color.White.copy(alpha = 0.65f))
-            .border(1.dp, Color.White, CircleShape).padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clip(shape).background(Color.White.copy(alpha = 0.7f))
+            .border(1.dp, Color.White, shape).padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceAround
     ) {
-        tabs.forEachIndexed { i, (icon, label) ->
+        tabs.forEachIndexed { i, label ->
             val selected = lastTab == i
-            // item aktif melebar menjadi kapsul gradient
-            val weight by animateFloatAsState(
-                if (selected) 2.2f else 1f,
-                spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), label = "width"
+            // ikon aktif berada di kapsul gradient yang melebar, teks di bawahnya
+            val pill by animateDpAsState(
+                if (selected) 62.dp else 32.dp,
+                spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), label = "pill"
             )
             val fill by animateFloatAsState(if (selected) 1f else 0f, tween(250), label = "fill")
             val tint by animateColorAsState(if (selected) Color.White else muted, label = "tint")
             val lift by animateFloatAsState(
-                if (selected) 1.15f else 1f,
-                spring(Spring.DampingRatioHighBouncy), label = "icon"
+                if (selected) 1.12f else 1f, spring(Spring.DampingRatioHighBouncy), label = "icon"
             )
-            Row(
-                Modifier.weight(weight).height(52.dp).clip(CircleShape)
-                    .background(gradient, alpha = fill).clickable { lastTab = i },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { lastTab = i }.padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                BadgedBox(badge = { if (i == 1 && pending > 0) Badge { Text("$pending") } }) {
-                    Box(Modifier.scale(lift)) {
-                        if (i == 3) Avatar(myself, 26) else Icon(icon, label, tint = tint)
+                Box(
+                    Modifier.width(pill).height(32.dp).clip(CircleShape).background(gradient, alpha = fill),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BadgedBox(badge = { if (i == 1 && pending > 0) Badge { Text("$pending") } }) {
+                        Box(Modifier.scale(lift)) {
+                            if (i == 3) Avatar(myself, 26) else NavIcon(i, tint, selected)
+                        }
                     }
                 }
-                AnimatedVisibility(
-                    selected,
-                    enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()
-                ) {
-                    Text(label, Modifier.padding(start = 8.dp), color = Color.White,
-                        fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
-                }
+                Text(
+                    label, Modifier.padding(top = 2.dp),
+                    color = if (selected) Color(0xFF0072FF) else muted, fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
+                )
             }
         }
     }
