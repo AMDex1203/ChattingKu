@@ -3,6 +3,7 @@ package com.chattingku
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,7 +28,8 @@ fun Modifier.swipeReply(mine: Boolean, enabled: Boolean, onReply: () -> Unit): M
     val haptic = LocalHapticFeedback.current
     val reply by rememberUpdatedState(onReply)
     if (!enabled) return this
-    return pointerInput(mine) {
+    // geser di dekat tepi layar tidak dianggap gestur "Kembali" oleh Android
+    return systemGestureExclusion().pointerInput(mine) {
         val trigger = 64.dp.toPx()
         val limit = 90.dp.toPx()
         var drag = 0f

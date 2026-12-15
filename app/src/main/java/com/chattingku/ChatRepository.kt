@@ -56,6 +56,9 @@ private class MessageStore(context: Context) : SQLiteOpenHelper(context, "chat.d
     }
 }
 
+// hasil baca terakhir per chat, supaya layar tidak sempat kosong
+private val lastLoaded = mutableMapOf<String, List<Message>>()
+
 object ChatRepository {
     private var store: MessageStore? = null
     private val io = Executors.newSingleThreadExecutor()
@@ -194,10 +197,11 @@ fun rememberMessages(
     chat: String, limit: Int, live: Boolean = true, onError: (String) -> Unit = {}
 ): List<Message> {
     val context = LocalContext.current
-    var local by remember(chat) { mutableStateOf(listOf<Message>()) }
+    var local by remember(chat) { mutableStateOf(lastLoaded[chat] ?: emptyList()) }
     var pending by remember(chat) { mutableStateOf(listOf<Message>()) }
     LaunchedEffect(chat, limit, ChatRepository.version) {
         local = ChatRepository.load(context, chat, limit)
+        lastLoaded[chat] = local
     }
     if (live) DisposableEffect(chat) {
         val reg = ChatRepository.sync(context, chat, { pending = it }, onError)

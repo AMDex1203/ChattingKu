@@ -9,6 +9,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,6 +77,7 @@ private fun Wallpaper() {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val chatId = listOf(me, partner.id).sorted().joinToString("_")
@@ -144,7 +146,15 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             NotifyService.openChatWith = null
         }
     }
-    LaunchedEffect(messages.firstOrNull()?.id) { list.animateScrollToItem(0) }
+    // selama chat baru dibuka, posisi langsung diatur tanpa animasi agar tidak melompat
+    var settled by remember(chatId) { mutableStateOf(false) }
+    LaunchedEffect(chatId) {
+        kotlinx.coroutines.delay(1200)
+        settled = true
+    }
+    LaunchedEffect(messages.firstOrNull()?.id) {
+        if (settled) list.animateScrollToItem(0) else list.scrollToItem(0)
+    }
     // muat 30 pesan sebelumnya saat mendekati bagian atas
     val context = androidx.compose.ui.platform.LocalContext.current
     val atTop = messages.size >= limit &&
@@ -258,6 +268,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                 }
             }
         ) { pad ->
+            CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp),
                 state = list, reverseLayout = true
@@ -267,7 +278,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     val day = format(msg.time, "d MMMM yyyy")
                     val older = messages.getOrNull(i + 1)
                     // pesan lain ikut bergeser halus, pesan baru memantul masuk
-                    Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).fillMaxWidth().popIn(msg, msg.senderId == me, pop)
+                    Column((if (settled) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier).fillMaxWidth().popIn(msg, msg.senderId == me, pop)
                         .swipeReply(msg.senderId == me, enabled = !msg.deleted) { replyTo = msg }) {
                         if (older == null || format(older.time, "d MMMM yyyy") != day) {
                             Text(
@@ -292,6 +303,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         )
                     }
                 }
+            }
             }
         }
     }

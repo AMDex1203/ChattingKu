@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 // Mencatat pesan mana yang baru, agar animasi hanya diputar sekali
 class PopTracker {
     private var baseline: Long? = null
+    private val opened = android.os.SystemClock.elapsedRealtime()
     private val played = mutableSetOf<String>()
 
     fun start(messages: List<Message>) {
@@ -19,7 +20,9 @@ class PopTracker {
     }
 
     fun isNew(message: Message) =
-        baseline?.let { message.time.time > it && message.id !in played } == true
+        // pesan yang termuat saat chat baru dibuka tidak dianimasikan
+        android.os.SystemClock.elapsedRealtime() - opened > 1500 &&
+            baseline?.let { message.time.time > it && message.id !in played } == true
 
     fun done(id: String) {
         played += id

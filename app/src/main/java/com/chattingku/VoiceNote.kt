@@ -258,7 +258,12 @@ private object VoicePlayer {
 fun VoiceBubble(text: String, mine: Boolean, color: Color) {
     val (seconds, url) = parseVoice(text) ?: return
     val context = LocalContext.current
-    var file by remember(url) { mutableStateOf<File?>(null) }
+    // kalau sudah pernah diunduh, langsung siap tanpa tulisan "Mengunduh"
+    var file by remember(url) {
+        mutableStateOf<File?>(
+            File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a").takeIf { it.exists() }
+        )
+    }
     var status by remember(url) { mutableStateOf("Mengunduh…") }
     var attempt by remember(url) { mutableIntStateOf(0) }
     LaunchedEffect(url, attempt) {

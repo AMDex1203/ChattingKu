@@ -88,12 +88,14 @@ private fun DocumentSnapshot.time(field: String) =
 @Composable
 fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     val db = remember { FirebaseFirestore.getInstance() }
-    var users by remember { mutableStateOf(listOf<User>()) }
-    var friendSince by remember { mutableStateOf(mapOf<String, Date?>()) }
+    // isi terakhir dipakai dulu, agar Beranda tidak kosong saat kembali dari chat
+    val cache = remember(me) { HomeCache.of(me) }
+    var users by remember { mutableStateOf(cache.users) }
+    var friendSince by remember { mutableStateOf(cache.friendSince) }
     var error by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var requestIds by remember { mutableStateOf(setOf<String>()) }
-    var myUsername by remember { mutableStateOf("") }
+    var requestIds by remember { mutableStateOf(cache.requestIds) }
+    var myUsername by remember { mutableStateOf(cache.myUsername) }
     var query by remember(lastTab) { mutableStateOf("") }
     var searching by remember(lastTab) { mutableStateOf(false) }
 
@@ -126,6 +128,12 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     }
 
     val myself = users.firstOrNull { it.id == me } ?: User(me, "")
+    SideEffect {
+        cache.users = users
+        cache.friendSince = friendSince
+        cache.requestIds = requestIds
+        cache.myUsername = myUsername
+    }
     val friends = users.filter { it.id in friendSince }
     fun matches(u: User) = u.name.contains(query.trim(), ignoreCase = true)
 
@@ -755,5 +763,17 @@ private fun FooterBar(myself: User, pending: Int) {
                 }
             }
         }
+    }
+}
+
+private class HomeCache {
+    var users = listOf<User>()
+    var friendSince = mapOf<String, Date?>()
+    var requestIds = setOf<String>()
+    var myUsername = ""
+
+    companion object {
+        private val all = mutableMapOf<String, HomeCache>()
+        fun of(uid: String) = all.getOrPut(uid) { HomeCache() }
     }
 }
