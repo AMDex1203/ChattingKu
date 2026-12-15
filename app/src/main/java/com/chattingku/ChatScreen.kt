@@ -23,6 +23,12 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -333,20 +339,20 @@ private fun Bubble(
 ) {
     var menu by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(
-        topStart = 20.dp, topEnd = 20.dp,
-        bottomStart = if (mine) 20.dp else 4.dp, bottomEnd = if (mine) 4.dp else 20.dp
+        topStart = 14.dp, topEnd = 14.dp,
+        bottomStart = if (mine) 14.dp else 3.dp, bottomEnd = if (mine) 3.dp else 14.dp
     )
     val content = if (mine) Color.White else Color(0xFF1F2937)
     val faded = content.copy(alpha = 0.7f)
 
-    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp),
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Box {
             Column(
                 Modifier.widthIn(max = 290.dp).clip(shape)
                     .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
                     .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
-                    .padding(14.dp, 9.dp)
+                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp)
             ) {
                 if (quote != null && !msg.deleted) {
                     Column(
@@ -358,19 +364,29 @@ private fun Bubble(
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (!msg.deleted && isVoice(msg.text)) VoiceBubble(msg.text, mine, content, if (mine) null else partner)
-                else Text(if (msg.deleted) "Pesan telah dihapus" else msg.text,
-                    color = if (msg.deleted) faded else content)
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp)
-                    if (mine && !msg.deleted) {
-                        // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
-                        val tint = if (status == 2) Color(0xFF7DF9FF) else faded
-                        Box(Modifier.padding(start = 4.dp).width(20.dp)) {
-                            Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
-                            if (status > 0) Icon(Icons.Filled.Check, null,
-                                Modifier.padding(start = 5.dp).size(14.dp), tint)
-                        }
+                val voice = !msg.deleted && isVoice(msg.text)
+                if (voice) {
+                    VoiceBubble(msg.text, mine, content, if (mine) null else partner)
+                    Box(Modifier.align(Alignment.End)) { MessageMeta(msg, mine, status, faded) }
+                } else {
+                    // jam dan centang menempel di ujung baris terakhir, seperti WhatsApp
+                    val body = if (msg.deleted) "Pesan telah dihapus" else msg.text
+                    val metaWidth = if (mine && !msg.deleted) 62.dp else 38.dp
+                    val text = buildAnnotatedString {
+                        append(body)
+                        append(" ")
+                        appendInlineContent("meta", "[ ]")
+                    }
+                    Box {
+                        Text(
+                            text, color = if (msg.deleted) faded else content,
+                            fontSize = 15.sp, lineHeight = 20.sp,
+                            inlineContent = mapOf("meta" to InlineTextContent(
+                                Placeholder(with(LocalDensity.current) { metaWidth.toSp() }, 12.sp,
+                                    PlaceholderVerticalAlign.TextBottom)
+                            ) {})
+                        )
+                        Box(Modifier.align(Alignment.BottomEnd)) { MessageMeta(msg, mine, status, faded) }
                     }
                 }
             }
@@ -380,6 +396,21 @@ private fun Bubble(
                     text = { Text("Hapus untuk semua orang") },
                     onClick = { menu = false; onDelete() }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageMeta(msg: Message, mine: Boolean, status: Int, faded: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp, lineHeight = 12.sp)
+        if (mine && !msg.deleted) {
+            // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
+            val tint = if (status == 2) Color(0xFF7DF9FF) else faded
+            Box(Modifier.padding(start = 3.dp).width(19.dp)) {
+                Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint)
+                if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(13.dp), tint)
             }
         }
     }

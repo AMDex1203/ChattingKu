@@ -49,14 +49,14 @@ fun NavIcon(kind: Int, color: Color, active: Boolean) {
                 drawLine(color, Offset(w * 0.6f, w * 0.32f), Offset(w * 0.96f, w * 0.32f), w * 0.09f, StrokeCap.Round)
             }
             else -> {
-                // lingkaran putus-putus seperti cincin status
-                val gap = 6f
+                // cincin putus-putus seperti status, titik di tengah
+                val gap = 14f
                 val sweep = 360f / 8 - gap
                 repeat(8) {
                     drawArc(color, it * 45f + gap / 2, sweep, false, Offset(w * 0.08f, w * 0.08f),
-                        Size(w * 0.84f, w * 0.84f), style = line)
+                        Size(w * 0.84f, w * 0.84f), style = Stroke(w * 0.11f, cap = StrokeCap.Round))
                 }
-                drawCircle(color, w * 0.17f, Offset(w / 2, w / 2), style = if (active) Fill else line)
+                drawCircle(color, w * 0.2f, Offset(w / 2, w / 2))
             }
         }
     }

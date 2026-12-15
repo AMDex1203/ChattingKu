@@ -721,31 +721,30 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
 
 @Composable
 private fun FooterBar(myself: User, pending: Int) {
-    val shape = RoundedCornerShape(30.dp)
+    val brand = Color(0xFF0072FF)
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 8.dp)
-            .clip(shape).background(Color.White.copy(alpha = 0.7f))
-            .border(1.dp, Color.White, shape).padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceAround
+        Modifier.fillMaxWidth()
+            .background(Color.White.copy(alpha = 0.94f))
+            .drawBehind {
+                drawLine(Color(0x14000000), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+            }
+            .navigationBarsPadding().padding(top = 8.dp, bottom = 6.dp)
     ) {
         tabs.forEachIndexed { i, label ->
             val selected = lastTab == i
-            // ikon aktif berada di kapsul gradient yang melebar, teks di bawahnya
-            val pill by animateDpAsState(
-                if (selected) 62.dp else 32.dp,
-                spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), label = "pill"
-            )
-            val fill by animateFloatAsState(if (selected) 1f else 0f, tween(250), label = "fill")
-            val tint by animateColorAsState(if (selected) Color.White else muted, label = "tint")
+            val fill by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "fill")
+            val tint by animateColorAsState(if (selected) brand else muted, tween(220), label = "tint")
             val lift by animateFloatAsState(
-                if (selected) 1.12f else 1f, spring(Spring.DampingRatioHighBouncy), label = "icon"
+                if (selected) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "icon"
             )
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { lastTab = i }.padding(vertical = 2.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { lastTab = i },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // penanda tab aktif: kapsul biru muda di belakang ikon
                 Box(
-                    Modifier.width(pill).height(32.dp).clip(CircleShape).background(gradient, alpha = fill),
+                    Modifier.width(60.dp).height(30.dp).clip(CircleShape)
+                        .background(brand.copy(alpha = 0.14f * fill)),
                     contentAlignment = Alignment.Center
                 ) {
                     BadgedBox(badge = { if (i == 1 && pending > 0) Badge { Text("$pending") } }) {
@@ -755,9 +754,8 @@ private fun FooterBar(myself: User, pending: Int) {
                     }
                 }
                 Text(
-                    label, Modifier.padding(top = 2.dp),
-                    color = if (selected) Color(0xFF0072FF) else muted, fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
+                    label, Modifier.padding(top = 3.dp), color = tint, fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
                 )
             }
         }
