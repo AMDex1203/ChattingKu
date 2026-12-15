@@ -33,6 +33,7 @@ import com.google.firebase.firestore.SetOptions
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -723,8 +724,11 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
 private fun FooterBar(myself: User, pending: Int) {
     val shape = RoundedCornerShape(28.dp)
     // bagian luar kapsul transparan; kapsulnya sendiri agak tembus pandang
+    // turun mendekati tepi bawah: kurangi jarak dari area gestur sistem
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 28.dp, vertical = 8.dp)
+        Modifier.fillMaxWidth()
+            .padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = (navInset - 14.dp).coerceAtLeast(0.dp) + 2.dp)
             .clip(shape).background(Color.White.copy(alpha = 0.78f))
             .border(1.dp, Color.White, shape).padding(horizontal = 4.dp, vertical = 5.dp)
     ) {
@@ -736,7 +740,10 @@ private fun FooterBar(myself: User, pending: Int) {
                 if (selected) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "icon"
             )
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { lastTab = i },
+                // tanpa ripple/sorotan abu-abu pada tab; penanda aktif hanya kapsul gradient
+                Modifier.weight(1f).clickable(
+                    interactionSource = remember { MutableInteractionSource() }, indication = null
+                ) { lastTab = i },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // tab aktif: kapsul gradient di belakang ikon

@@ -11,6 +11,9 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -289,12 +292,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         if (older == null || format(older.time, "d MMMM yyyy") != day) {
                             Text(
                                 day, fontSize = 12.sp, color = muted,
-                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp)
-                                    .clip(CircleShape).background(Color.White).padding(12.dp, 4.dp)
+                                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp)
+                                    .clip(RoundedCornerShape(8.dp)).background(Color.White).padding(10.dp, 4.dp)
                             )
                         }
                         Bubble(
                             msg, mine = msg.senderId == me, partner = partner,
+                            first = older == null || older.senderId != msg.senderId || format(older.time, "d MMMM yyyy") != day,
                             status = when {
                                 msg.time.time <= readAt -> 2
                                 msg.time.time <= deliveredAt -> 1
@@ -335,33 +339,60 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 @Composable
 private fun Bubble(
     msg: Message, mine: Boolean, status: Int, quote: Pair<String, String>?,
-    partner: User, onReply: () -> Unit, onDelete: () -> Unit
+    partner: User, first: Boolean, onReply: () -> Unit, onDelete: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
+    // gaya WhatsApp: sudut 8dp, pesan pertama dalam satu rangkaian punya "ekor" di sudut atas
+    val corner = 8.dp
     val shape = RoundedCornerShape(
-        topStart = 14.dp, topEnd = 14.dp,
-        bottomStart = if (mine) 14.dp else 3.dp, bottomEnd = if (mine) 3.dp else 14.dp
+        topStart = if (!mine && first) 0.dp else corner, topEnd = if (mine && first) 0.dp else corner,
+        bottomStart = corner, bottomEnd = corner
     )
+    val maxWidth = (LocalConfiguration.current.screenWidthDp * 0.8f).dp
     val content = if (mine) Color.White else Color(0xFF1F2937)
     val faded = content.copy(alpha = 0.7f)
 
-    Box(Modifier.fillMaxWidth().padding(vertical = 1.5.dp),
+    Box(Modifier.fillMaxWidth().padding(top = if (first) 7.dp else 1.dp, bottom = 1.dp, start = 8.dp, end = 8.dp),
         contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box {
+        Box(Modifier.widthIn(max = maxWidth).drawBehind {
+            if (first) {
+                val w = 8.dp.toPx(); val h = 10.dp.toPx()
+                val tail = Path()
+                if (mine) {
+                    tail.moveTo(size.width - 1.dp.toPx(), 0f)
+                    tail.lineTo(size.width + w, 0f)
+                    tail.lineTo(size.width - 1.dp.toPx(), h)
+                } else {
+                    tail.moveTo(1.dp.toPx(), 0f)
+                    tail.lineTo(-w, 0f)
+                    tail.lineTo(1.dp.toPx(), h)
+                }
+                tail.close()
+                if (mine) drawPath(tail, blue) else drawPath(tail, Color.White)
+            }
+        }) {
             Column(
-                Modifier.widthIn(max = 290.dp).clip(shape)
+                Modifier
+                    .then(if (quote != null && !msg.deleted) Modifier.width(IntrinsicSize.Max) else Modifier)
+                    .clip(shape)
                     .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
                     .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
-                    .padding(start = 11.dp, end = 11.dp, top = 7.dp, bottom = 6.dp)
+                    .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 4.dp)
             ) {
                 if (quote != null && !msg.deleted) {
-                    Column(
-                        Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp))
-                            .background(content.copy(alpha = 0.12f)).padding(10.dp, 6.dp)
+                    // kutipan ala WhatsApp: garis aksen di kiri, selebar gelembung
+                    val accent = if (mine) Color(0xFFBFE3FF) else Color(0xFF0072FF)
+                    Row(
+                        Modifier.padding(bottom = 4.dp).fillMaxWidth().height(IntrinsicSize.Min)
+                            .clip(RoundedCornerShape(6.dp)).background(content.copy(alpha = 0.12f))
                     ) {
-                        Text(quote.first, color = content, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(quote.second, color = faded, fontSize = 13.sp, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
+                        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text(quote.first, color = accent, fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(quote.second, color = faded, fontSize = 13.sp, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 val voice = !msg.deleted && isVoice(msg.text)
@@ -371,7 +402,7 @@ private fun Bubble(
                 } else {
                     // jam dan centang menempel di ujung baris terakhir, seperti WhatsApp
                     val body = if (msg.deleted) "Pesan telah dihapus" else msg.text
-                    val metaWidth = if (mine && !msg.deleted) 76.dp else 46.dp
+                    val metaWidth = if (mine && !msg.deleted) 62.dp else 38.dp
                     val text = buildAnnotatedString {
                         append(body)
                         append(" ")
@@ -380,9 +411,9 @@ private fun Bubble(
                     Box {
                         Text(
                             text, color = if (msg.deleted) faded else content,
-                            fontSize = 18.sp, lineHeight = 24.sp,
+                            fontSize = 16.sp, lineHeight = 21.sp,
                             inlineContent = mapOf("meta" to InlineTextContent(
-                                Placeholder(with(LocalDensity.current) { metaWidth.toSp() }, 14.sp,
+                                Placeholder(with(LocalDensity.current) { metaWidth.toSp() }, 12.sp,
                                     PlaceholderVerticalAlign.TextBottom)
                             ) {})
                         )
@@ -404,13 +435,13 @@ private fun Bubble(
 @Composable
 private fun MessageMeta(msg: Message, mine: Boolean, status: Int, faded: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 13.sp, lineHeight = 15.sp)
+        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp, lineHeight = 13.sp)
         if (mine && !msg.deleted) {
             // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
             val tint = if (status == 2) Color(0xFF7DF9FF) else faded
-            Box(Modifier.padding(start = 3.dp).width(23.dp)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint)
-                if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 6.dp).size(16.dp), tint)
+            Box(Modifier.padding(start = 3.dp).width(19.dp)) {
+                Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint)
+                if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(13.dp), tint)
             }
         }
     }
