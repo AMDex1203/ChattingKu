@@ -58,11 +58,11 @@ async function media(request, env, url) {
   }
   if (request.method !== 'POST') return reply(405, 'tidak didukung');
   const type = request.headers.get('Content-Type') || '';
-  if (!/^(image|video)\//.test(type)) return reply(415, 'hanya foto atau video');
+  if (!/^(image|video|audio)\//.test(type)) return reply(415, 'hanya foto, video, atau suara');
   const body = await request.arrayBuffer();
   if (body.byteLength > 20 * 1024 * 1024) return reply(413, 'terlalu besar');
   const name = `${uid}/${crypto.randomUUID()}`;
-  await env.MEDIA.put(name, body, { expirationTtl: DAY / 1000, metadata: { type } });
+  await env.MEDIA.put(name, body, { expirationTtl: (type.startsWith('audio/') ? 30 : 1) * DAY / 1000, metadata: { type } });
   return Response.json({ url: `${url.origin}/media/${name}` });
 }
 

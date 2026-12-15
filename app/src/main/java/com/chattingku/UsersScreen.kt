@@ -401,7 +401,7 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     val text = when {
         last == null -> "Mulai chat"
         last.deleted -> "Pesan dihapus"
-        else -> last.text
+        else -> voiceLabel(last.text)
     }
     val unread = readAt?.let { read ->
         docs.count { it.senderId == other && !it.deleted && it.time.time > read }

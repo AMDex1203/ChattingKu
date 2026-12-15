@@ -103,7 +103,7 @@ class PushService : FirebaseMessagingService() {
             .set(mapOf("deliveredAt" to FieldValue.serverTimestamp()), SetOptions.merge())
 
         if (!NotifyService.appVisible || NotifyService.openChatWith != from)
-            show(this, from, data["name"] ?: "Pesan baru", data["text"] ?: "")
+            show(this, from, data["name"] ?: "Pesan baru", voiceLabel(data["text"] ?: ""))
 
         // Tunggu sampai centang 2 tersimpan sebelum proses ditutup sistem
         runCatching { Tasks.await(delivered, 8, TimeUnit.SECONDS) }
