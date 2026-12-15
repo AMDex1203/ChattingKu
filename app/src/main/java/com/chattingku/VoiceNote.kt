@@ -9,6 +9,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,18 +53,22 @@ import java.util.Date
 // Pesan suara disimpan sebagai teks: [vn]<detik>|<url>
 private const val VN = "[vn]"
 
-private fun parseVoice(text: String): Pair<Int, String>? {
+private class Voice(val seconds: Int, val url: String, val levels: String)
+
+private fun parseVoice(text: String): Voice? {
     if (!text.startsWith(VN)) return null
     val parts = text.removePrefix(VN).split("|", limit = 2)
     val seconds = parts[0].toIntOrNull() ?: return null
-    return parts.getOrNull(1)?.takeIf { it.startsWith("$PUSH_URL/media/") }?.let { seconds to it }
+    val link = parts.getOrNull(1) ?: return null
+    if (!link.startsWith("$PUSH_URL/media/")) return null
+    return Voice(seconds, link.substringBefore('#'), link.substringAfter('#', ""))
 }
 
 fun isVoice(text: String) = parseVoice(text) != null
 
 private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
-fun voiceLabel(text: String) = parseVoice(text)?.let { "🎤 Pesan suara (${clock(it.first)})" } ?: text
+fun voiceLabel(text: String) = parseVoice(text)?.let { "🎤 Pesan suara (${clock(it.seconds)})" } ?: text
 
 private fun voiceFolder(context: Context, mine: Boolean): File =
     mediaFolder(context, "Files/ChattingKu Voice Note/" + if (mine) "Sent" else "Private")
@@ -77,6 +85,22 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
     var error by mutableStateOf("")
         private set
     private var recorder: MediaRecorder? = null
+    private val samples = mutableListOf<Int>()
+
+    fun sample() {
+        samples += runCatching { recorder?.maxAmplitude }.getOrNull() ?: 0
+    }
+
+    // 36 batang, nilai 0-9, dipakai untuk gambar gelombang
+    private fun levels(): String {
+        if (samples.isEmpty()) return ""
+        return (0 until 36).joinToString("") { i ->
+            val from = i * samples.size / 36
+            val to = maxOf(from + 1, (i + 1) * samples.size / 36).coerceAtMost(samples.size)
+            val peak = samples.subList(from.coerceAtMost(samples.size - 1), to).maxOrNull() ?: 0
+            (Math.sqrt(peak / 32767.0) * 9).toInt().coerceIn(0, 9).toString()
+        }
+    }
     private val file get() = File(voiceFolder(context, true), "recording.m4a")
 
     @Suppress("DEPRECATION")
@@ -84,6 +108,7 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
         VoicePlayer.stop()
         error = ""
         seconds = 0
+        samples.clear()
         runCatching {
             recorder = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()).apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -132,7 +157,7 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
             val message = FirebaseFirestore.getInstance()
                 .collection("chats").document(chatId).collection("messages").document()
             message.set(mapOf(
-                "senderId" to me, "text" to "$VN$seconds|$url", "time" to FieldValue.serverTimestamp(),
+                "senderId" to me, "text" to "$VN$seconds|$url#${levels()}", "time" to FieldValue.serverTimestamp(),
                 "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
             )).addOnSuccessListener { sendPush(chatId, message.id) }
         }.onSuccess { active = false }
@@ -176,8 +201,8 @@ fun rememberVoiceRecorder(me: String, chatId: String): Pair<VoiceRecorder, () ->
 }
 
 @Composable
-fun MicIcon(color: Color) {
-    Canvas(Modifier.size(24.dp)) {
+fun MicIcon(color: Color, size: androidx.compose.ui.unit.Dp = 24.dp) {
+    Canvas(Modifier.size(size)) {
         val w = size.width
         val line = Stroke(w * 0.09f)
         drawRoundRect(color, Offset(w * 0.36f, w * 0.06f), Size(w * 0.28f, w * 0.52f), CornerRadius(w * 0.14f))
@@ -191,10 +216,15 @@ fun MicIcon(color: Color) {
 fun RecordingBar(recorder: VoiceRecorder) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(recorder.recording) {
+        var ticks = 0
         while (recorder.recording) {
-            delay(1000)
-            if (recorder.recording) recorder.seconds++
-            if (recorder.seconds >= 120) scope.launch { recorder.send() }
+            delay(100)
+            if (!recorder.recording) break
+            recorder.sample()
+            if (++ticks % 10 == 0) {
+                recorder.seconds++
+                if (recorder.seconds >= 120) scope.launch { recorder.send() }
+            }
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,6 +256,8 @@ private object VoicePlayer {
     var current by mutableStateOf("")
         private set
     var progress by mutableStateOf(0f)
+    var position by mutableIntStateOf(0)
+    var speed by mutableStateOf(1f)
     private var player: MediaPlayer? = null
 
     fun toggle(path: String) {
@@ -237,13 +269,27 @@ private object VoicePlayer {
                 prepare()
                 setOnCompletionListener { this@VoicePlayer.stop() }
                 start()
+                if (speed != 1f) playbackParams = playbackParams.setSpeed(speed)
             }
             current = path
         }.onFailure { stop() }
     }
 
+    fun nextSpeed() {
+        speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
+        player?.let { runCatching { it.playbackParams = it.playbackParams.setSpeed(speed) } }
+    }
+
+    fun seekTo(fraction: Float) {
+        player?.let { it.seekTo((it.duration * fraction.coerceIn(0f, 1f)).toInt()) }
+        update()
+    }
+
     fun update() {
-        player?.let { if (it.duration > 0) progress = it.currentPosition.toFloat() / it.duration }
+        player?.let {
+            if (it.duration > 0) progress = it.currentPosition.toFloat() / it.duration
+            position = it.currentPosition / 1000
+        }
     }
 
     fun stop() {
@@ -251,14 +297,18 @@ private object VoicePlayer {
         player = null
         current = ""
         progress = 0f
+        position = 0
     }
 }
 
+private val ownPhotos = mutableMapOf<String, User>()
+
+// Tampilan seperti WhatsApp: foto + ikon mikrofon, tombol putar, gelombang yang bisa digeser, durasi
 @Composable
-fun VoiceBubble(text: String, mine: Boolean, color: Color) {
-    val (seconds, url) = parseVoice(text) ?: return
+fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?) {
+    val voice = parseVoice(text) ?: return
+    val url = voice.url
     val context = LocalContext.current
-    // kalau sudah pernah diunduh, langsung siap tanpa tulisan "Mengunduh"
     var file by remember(url) {
         mutableStateOf<File?>(
             File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a").takeIf { it.exists() }
@@ -266,17 +316,23 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color) {
     }
     var status by remember(url) { mutableStateOf("Mengunduh…") }
     var attempt by remember(url) { mutableIntStateOf(0) }
+    // foto sendiri dibaca sekali saja
+    val me = FirebaseAuth.getInstance().currentUser?.uid ?: ""
+    var sender by remember(mine) { mutableStateOf(partner ?: ownPhotos[me] ?: User(me, "")) }
+    LaunchedEffect(mine) {
+        if (mine && me !in ownPhotos) FirebaseFirestore.getInstance().collection("users").document(me).get()
+            .addOnSuccessListener { ownPhotos[me] = it.toUser(); sender = it.toUser() }
+    }
     LaunchedEffect(url, attempt) {
+        if (file != null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             runCatching {
                 val target = File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a")
-                if (!target.exists()) {
-                    val conn = URL(url).openConnection() as HttpURLConnection
-                    if (conn.responseCode == 404) error("Pesan suara kedaluwarsa")
-                    val part = File(target.path + ".part")
-                    conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
-                    part.renameTo(target)
-                }
+                val conn = URL(url).openConnection() as HttpURLConnection
+                if (conn.responseCode == 404) error("Pesan suara kedaluwarsa")
+                val part = File(target.path + ".part")
+                conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+                part.renameTo(target)
                 target
             }
         }.onSuccess { file = it }.onFailure {
@@ -291,27 +347,72 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color) {
             delay(100)
         }
     }
-    Row(Modifier.width(220.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.15f)).clickable {
-                if (ready != null) VoicePlayer.toggle(ready.path)
-                else { status = "Mengunduh…"; attempt++ }
-            },
-            contentAlignment = Alignment.Center
-        ) {
+    val bars = remember(voice.levels, url) {
+        List(36) { i ->
+            voice.levels.getOrNull(i)?.digitToIntOrNull()
+                ?: (Math.abs((url.hashCode() * (i + 7) * 31) ushr 3) % 8 + 1)
+        }
+    }
+    val progress = if (playing) VoicePlayer.progress else 0f
+    fun toggle() {
+        if (ready != null) VoicePlayer.toggle(ready.path) else { status = "Mengunduh…"; attempt++ }
+    }
+
+    Row(Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
+        // foto pengirim; saat memutar berganti tombol kecepatan
+        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+            if (playing) Box(
+                Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
+                    .clickable { VoicePlayer.nextSpeed() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(if (VoicePlayer.speed == 1f) "1x" else "${VoicePlayer.speed}x", color = color,
+                    fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            } else {
+                Avatar(sender, 44)
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFF0072FF)),
+                    contentAlignment = Alignment.Center
+                ) { MicIcon(Color.White, 12.dp) }
+            }
+        }
+        Box(Modifier.size(34.dp).clickable { toggle() }, contentAlignment = Alignment.Center) {
             if (playing) Canvas(Modifier.size(16.dp)) {
                 val w = size.width
-                drawRect(color, Offset(w * 0.15f, 0f), Size(w * 0.25f, w))
-                drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.25f, w))
-            } else Icon(Icons.Filled.PlayArrow, "Putar", tint = color)
+                drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
+                drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
+            } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(32.dp), color)
         }
-        Column(Modifier.padding(start = 10.dp)) {
-            LinearProgressIndicator(
-                { if (playing) VoicePlayer.progress else 0f }, Modifier.fillMaxWidth(),
-                color = color, trackColor = color.copy(alpha = 0.3f),
-                gapSize = 0.dp, drawStopIndicator = {}
+        Column(Modifier.weight(1f)) {
+            Canvas(
+                Modifier.fillMaxWidth().height(30.dp)
+                    .pointerInput(ready?.path) {
+                        detectTapGestures { if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(it.x / size.width) }
+                    }
+                    .pointerInput(ready?.path) {
+                        detectHorizontalDragGestures { change, _ ->
+                            change.consume()
+                            if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(change.position.x / size.width)
+                        }
+                    }
+            ) {
+                val gap = size.width / bars.size
+                val minimum = 4.dp.toPx()
+                val cy = size.height / 2
+                bars.forEachIndexed { i, level ->
+                    val h = minimum + level / 9f * (size.height - minimum)
+                    val x = i * gap + gap / 2
+                    drawLine(
+                        if (i.toFloat() / bars.size < progress) color else color.copy(alpha = 0.4f),
+                        Offset(x, cy - h / 2), Offset(x, cy + h / 2), gap * 0.55f, StrokeCap.Round
+                    )
+                }
+                if (playing) drawCircle(color, 5.dp.toPx(), Offset(progress * size.width, cy))
+            }
+            Text(
+                if (ready == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
+                color = color.copy(alpha = 0.8f), fontSize = 11.sp
             )
-            Text(if (ready == null) status else clock(seconds), color = color.copy(alpha = 0.8f), fontSize = 11.sp)
         }
     }
 }

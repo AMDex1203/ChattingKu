@@ -358,7 +358,7 @@ private fun Bubble(
                             overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (!msg.deleted && isVoice(msg.text)) VoiceBubble(msg.text, mine, content)
+                if (!msg.deleted && isVoice(msg.text)) VoiceBubble(msg.text, mine, content, if (mine) null else partner)
                 else Text(if (msg.deleted) "Pesan telah dihapus" else msg.text,
                     color = if (msg.deleted) faded else content)
                 Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
