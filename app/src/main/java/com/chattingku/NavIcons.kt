@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.dp
 
 // Ikon menu bawah: 0 chat, 1 tambah teman, 2 status. Aktif = isi penuh, tidak aktif = garis.
 @Composable
-fun NavIcon(kind: Int, color: Color, active: Boolean) {
-    Canvas(Modifier.size(26.dp)) {
+fun NavIcon(kind: Int, color: Color, active: Boolean, iconSize: androidx.compose.ui.unit.Dp = 26.dp) {
+    Canvas(Modifier.size(iconSize)) {
         val w = size.width
         val line = Stroke(w * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val style = if (active) Fill else line

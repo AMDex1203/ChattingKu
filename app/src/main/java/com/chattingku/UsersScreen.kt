@@ -721,19 +721,17 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
 
 @Composable
 private fun FooterBar(myself: User, pending: Int) {
-    val brand = Color(0xFF0072FF)
+    val shape = RoundedCornerShape(28.dp)
+    // bagian luar kapsul transparan; kapsulnya sendiri agak tembus pandang
     Row(
-        Modifier.fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.94f))
-            .drawBehind {
-                drawLine(Color(0x14000000), Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-            }
-            .navigationBarsPadding().padding(top = 8.dp, bottom = 6.dp)
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 28.dp, vertical = 8.dp)
+            .clip(shape).background(Color.White.copy(alpha = 0.78f))
+            .border(1.dp, Color.White, shape).padding(horizontal = 4.dp, vertical = 5.dp)
     ) {
         tabs.forEachIndexed { i, label ->
             val selected = lastTab == i
             val fill by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "fill")
-            val tint by animateColorAsState(if (selected) brand else muted, tween(220), label = "tint")
+            val tint by animateColorAsState(if (selected) Color.White else muted, tween(220), label = "tint")
             val lift by animateFloatAsState(
                 if (selected) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "icon"
             )
@@ -741,21 +739,21 @@ private fun FooterBar(myself: User, pending: Int) {
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { lastTab = i },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // penanda tab aktif: kapsul biru muda di belakang ikon
+                // tab aktif: kapsul gradient di belakang ikon
                 Box(
-                    Modifier.width(60.dp).height(30.dp).clip(CircleShape)
-                        .background(brand.copy(alpha = 0.14f * fill)),
+                    Modifier.width(52.dp).height(26.dp).clip(CircleShape).background(gradient, alpha = fill),
                     contentAlignment = Alignment.Center
                 ) {
                     BadgedBox(badge = { if (i == 1 && pending > 0) Badge { Text("$pending") } }) {
                         Box(Modifier.scale(lift)) {
-                            if (i == 3) Avatar(myself, 26) else NavIcon(i, tint, selected)
+                            if (i == 3) Avatar(myself, 22) else NavIcon(i, tint, selected, 22.dp)
                         }
                     }
                 }
                 Text(
-                    label, Modifier.padding(top = 3.dp), color = tint, fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
+                    label, Modifier.padding(top = 2.dp),
+                    color = if (selected) Color(0xFF0072FF) else muted, fontSize = 10.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
                 )
             }
         }

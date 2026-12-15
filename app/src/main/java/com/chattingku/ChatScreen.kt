@@ -352,7 +352,7 @@ private fun Bubble(
                 Modifier.widthIn(max = 290.dp).clip(shape)
                     .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
                     .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
-                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 5.dp)
+                    .padding(start = 11.dp, end = 11.dp, top = 7.dp, bottom = 6.dp)
             ) {
                 if (quote != null && !msg.deleted) {
                     Column(
@@ -371,7 +371,7 @@ private fun Bubble(
                 } else {
                     // jam dan centang menempel di ujung baris terakhir, seperti WhatsApp
                     val body = if (msg.deleted) "Pesan telah dihapus" else msg.text
-                    val metaWidth = if (mine && !msg.deleted) 62.dp else 38.dp
+                    val metaWidth = if (mine && !msg.deleted) 76.dp else 46.dp
                     val text = buildAnnotatedString {
                         append(body)
                         append(" ")
@@ -380,9 +380,9 @@ private fun Bubble(
                     Box {
                         Text(
                             text, color = if (msg.deleted) faded else content,
-                            fontSize = 15.sp, lineHeight = 20.sp,
+                            fontSize = 18.sp, lineHeight = 24.sp,
                             inlineContent = mapOf("meta" to InlineTextContent(
-                                Placeholder(with(LocalDensity.current) { metaWidth.toSp() }, 12.sp,
+                                Placeholder(with(LocalDensity.current) { metaWidth.toSp() }, 14.sp,
                                     PlaceholderVerticalAlign.TextBottom)
                             ) {})
                         )
@@ -404,13 +404,13 @@ private fun Bubble(
 @Composable
 private fun MessageMeta(msg: Message, mine: Boolean, status: Int, faded: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 11.sp, lineHeight = 12.sp)
+        Text(format(msg.time, "HH:mm"), color = faded, fontSize = 13.sp, lineHeight = 15.sp)
         if (mine && !msg.deleted) {
             // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
             val tint = if (status == 2) Color(0xFF7DF9FF) else faded
-            Box(Modifier.padding(start = 3.dp).width(19.dp)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint)
-                if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(13.dp), tint)
+            Box(Modifier.padding(start = 3.dp).width(23.dp)) {
+                Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint)
+                if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 6.dp).size(16.dp), tint)
             }
         }
     }
