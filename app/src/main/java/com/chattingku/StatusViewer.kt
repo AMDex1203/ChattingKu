@@ -76,15 +76,18 @@ internal fun StatusViewer(
         }.onSuccess { file = it }.onFailure { toast("Status tidak bisa dimuat") }
     }
     // teman: catat sudah dilihat. pemilik: ambil daftar yang melihat
-    DisposableEffect(user.id, status.time.time) {
-        val views = db.collection("statuses").document(user.id).collection("views")
-        val reg = if (mine) views.whereEqualTo("statusTime", status.time.time)
-            .listenL("Status/daftar-penonton") { snap, _ -> viewers = snap?.documents?.map { it.id } ?: emptyList() }
-        else {
-            views.document(me).setL(mapOf("statusTime" to status.time.time, "time" to FieldValue.serverTimestamp()), "Status/catat-dilihat")
-            null
-        }
-        onDispose { reg?.remove() }
+    LaunchedEffect(user.id, status.time.time) {
+        // mencatat sudah dilihat cukup sekali, tidak diulang saat kembali dari latar
+        if (!mine) db.collection("statuses").document(user.id).collection("views").document(me)
+            .setL(mapOf("statusTime" to status.time.time, "time" to FieldValue.serverTimestamp()), "Status/catat-dilihat")
+    }
+    OnlyWhenStarted(user.id, status.time.time, mine) {
+        if (!mine) emptyList()
+        else listOf(
+            db.collection("statuses").document(user.id).collection("views")
+                .whereEqualTo("statusTime", status.time.time)
+                .listenL("Status/daftar-penonton") { snap, _ -> viewers = snap?.documents?.map { it.id } ?: emptyList() }
+        )
     }
     // video diputar otomatis; foto dan teks tampil 5 detik
     LaunchedEffect(paused, file, player) {

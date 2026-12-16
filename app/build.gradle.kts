@@ -14,6 +14,10 @@ android {
         val build = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
         versionCode = build.toInt()
         versionName = "1.0.$build"
+        // Saklar mode debug: variabel lingkungan ENABLE_LOG_DEBUG, atau -P / gradle.properties (bawaan false)
+        val logDebug = (System.getenv("ENABLE_LOG_DEBUG") ?: project.findProperty("ENABLE_LOG_DEBUG")?.toString() ?: "false")
+            .trim().toBoolean()
+        buildConfigField("boolean", "ENABLE_LOG_DEBUG", logDebug.toString())
         buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
     }
     buildFeatures {

@@ -32,6 +32,9 @@ import java.util.concurrent.atomic.AtomicLong
 // Hasilnya disimpan di: Android/media/com.chattingku/Files/.Debug/log_TANGGAL.txt
 // Hanya nama bidang yang dicatat, isi pesan atau data pribadi tidak ikut tersimpan.
 object DebugLog {
+    // Saklar dari Gradle (ENABLE_LOG_DEBUG). Bila false, tidak ada file, folder, atau pencatatan sama sekali.
+    val enabled: Boolean = BuildConfig.ENABLE_LOG_DEBUG
+
     private const val MAX_BYTES = 2L * 1024 * 1024
     private const val KEEP_DAYS = 7L
 
@@ -70,7 +73,7 @@ object DebugLog {
     private val active = ConcurrentHashMap<Int, Listen>()
 
     fun init(context: Context) {
-        if (ready) return
+        if (!enabled || ready) return
         synchronized(this) {
             if (ready) return
             val app = context.applicationContext
@@ -110,6 +113,7 @@ object DebugLog {
     }
 
     private fun line(type: String, text: String) {
+        if (!enabled) return
         val l = "${timeFormat.get()!!.format(Date())} | ${type.padEnd(8)} | $text"
         if (ready) executor.execute { write(l) }
         else {
@@ -125,6 +129,7 @@ object DebugLog {
 
     // ---- operasi baca dan tulis ----
     fun opStart(type: String, tag: String, path: String, info: String): Int {
+        if (!enabled) return 0
         val id = ids.incrementAndGet()
         when (type) {
             "TULIS" -> { writeCount.incrementAndGet(); stat(tag) { writes++ } }
@@ -135,6 +140,7 @@ object DebugLog {
     }
 
     fun batchStart(tag: String, sets: Int, deletes: Int): Int {
+        if (!enabled) return 0
         val id = ids.incrementAndGet()
         writeCount.addAndGet(sets.toLong())
         deleteCount.addAndGet(deletes.toLong())
@@ -144,6 +150,7 @@ object DebugLog {
     }
 
     fun readDone(id: Int, tag: String, source: String, docs: Int, billed: Int, ms: Long) {
+        if (!enabled) return
         readCalls.incrementAndGet()
         readBilledDocs.addAndGet(billed.toLong())
         if (billed == 0) readCacheDocs.addAndGet(docs.toLong())
@@ -154,12 +161,14 @@ object DebugLog {
     fun done(id: Int, type: String, ms: Long) = line("SELESAI", "#$id $type OK | ${ms}ms")
 
     fun fail(id: Int, type: String, error: Throwable?, ms: Long) {
+        if (!enabled) return
         failCount.incrementAndGet()
         line("GAGAL", "#$id $type | ${error?.message ?: "tidak diketahui"} | ${ms}ms")
     }
 
     // ---- listener ----
     fun listenStart(tag: String, path: String): Int {
+        if (!enabled) return 0
         val id = listenerIds.incrementAndGet()
         listenStarted.incrementAndGet()
         active[id] = Listen(tag, path, SystemClock.elapsedRealtime())
@@ -168,6 +177,7 @@ object DebugLog {
     }
 
     fun listenEvent(id: Int, info: String, billed: Int) {
+        if (!enabled) return
         val l = active[id]
         l?.let { it.events++; it.billed += billed }
         eventCount.incrementAndGet()
@@ -177,11 +187,13 @@ object DebugLog {
     }
 
     fun listenError(id: Int, message: String?) {
+        if (!enabled) return
         failCount.incrementAndGet()
         line("GAGAL", "L$id ${active[id]?.tag ?: ""} | listener error: ${message ?: "?"}")
     }
 
     fun listenStop(id: Int) {
+        if (!enabled) return
         val l = active.remove(id) ?: return
         listenStopped.incrementAndGet()
         val secs = (SystemClock.elapsedRealtime() - l.startMs) / 1000
@@ -195,6 +207,7 @@ object DebugLog {
     }
 
     fun summary(reason: String) {
+        if (!enabled) return
         lastSummaryTotal = readCalls.get() + eventCount.get() + writeCount.get() + deleteCount.get()
         val reads = readBilledDocs.get() + eventBilled.get()
         line("RINGKAS", "---------- $reason ----------")
@@ -237,6 +250,7 @@ private fun <T> Task<T>.logWrite(id: Int, type: String): Task<T> {
 }
 
 fun DocumentReference.getL(tag: String, source: Source = Source.DEFAULT): Task<DocumentSnapshot> {
+    if (!DebugLog.enabled) return get(source)
     val id = DebugLog.opStart("BACA", tag, path, "dokumen | sumber=${source.name.lowercase()}")
     val t0 = dbNow()
     return get(source).also { task ->
@@ -251,6 +265,7 @@ fun DocumentReference.getL(tag: String, source: Source = Source.DEFAULT): Task<D
 }
 
 fun Query.getL(tag: String): Task<QuerySnapshot> {
+    if (!DebugLog.enabled) return get()
     val id = DebugLog.opStart("BACA", tag, "(query)", "kumpulan")
     val t0 = dbNow()
     return get().also { task ->
@@ -265,27 +280,32 @@ fun Query.getL(tag: String): Task<QuerySnapshot> {
 }
 
 fun DocumentReference.setL(data: Any, tag: String, options: SetOptions? = null): Task<Void> {
+    if (!DebugLog.enabled) return if (options != null) set(data, options) else set(data)
     val id = DebugLog.opStart("TULIS", tag, path, "bidang=${fieldsOf(data)}" + if (options != null) " (merge)" else "")
     val task = if (options != null) set(data, options) else set(data)
     return task.logWrite(id, "TULIS")
 }
 
 fun DocumentReference.updateL(data: Map<String, Any>, tag: String): Task<Void> {
+    if (!DebugLog.enabled) return update(data)
     val id = DebugLog.opStart("TULIS", tag, path, "update bidang=${fieldsOf(data)}")
     return update(data).logWrite(id, "TULIS")
 }
 
 fun DocumentReference.deleteL(tag: String): Task<Void> {
+    if (!DebugLog.enabled) return delete()
     val id = DebugLog.opStart("HAPUS", tag, path, "dokumen")
     return delete().logWrite(id, "HAPUS")
 }
 
 fun CollectionReference.addL(data: Map<String, Any>, tag: String): Task<DocumentReference> {
+    if (!DebugLog.enabled) return add(data)
     val id = DebugLog.opStart("TULIS", tag, path, "tambah dokumen baru bidang=${fieldsOf(data)}")
     return add(data).logWrite(id, "TULIS")
 }
 
 fun WriteBatch.commitL(tag: String, sets: Int, deletes: Int): Task<Void> {
+    if (!DebugLog.enabled) return commit()
     val id = DebugLog.batchStart(tag, sets, deletes)
     return commit().logWrite(id, "BATCH")
 }
@@ -303,6 +323,7 @@ private class LoggedRegistration(private val id: Int, private val real: Listener
 fun DocumentReference.listenL(
     tag: String, listener: (DocumentSnapshot?, FirebaseFirestoreException?) -> Unit
 ): ListenerRegistration {
+    if (!DebugLog.enabled) return addSnapshotListener { snap, e -> listener(snap, e) }
     val id = DebugLog.listenStart(tag, path)
     val reg = addSnapshotListener { snap, e ->
         if (e != null) DebugLog.listenError(id, e.message)
@@ -323,6 +344,10 @@ fun Query.listenL(
     tag: String, meta: MetadataChanges? = null,
     listener: (QuerySnapshot?, FirebaseFirestoreException?) -> Unit
 ): ListenerRegistration {
+    if (!DebugLog.enabled) {
+        val plain = EventListener<QuerySnapshot> { snap, e -> listener(snap, e) }
+        return if (meta != null) addSnapshotListener(meta, plain) else addSnapshotListener(plain)
+    }
     val id = DebugLog.listenStart(tag, "(query)")
     val handler = EventListener<QuerySnapshot> { snap, e ->
         if (e != null) DebugLog.listenError(id, e.message)

@@ -87,18 +87,23 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
             }?.forEach { it.delete() }
         }
     }
-    DisposableEffect(ids, HomeRefresh.tick) {
-        val regs = ids.map { id ->
-            watch(db.collection("statuses").document(id), id == myself.id) { snap ->
-                val text = snap?.getString("text") ?: ""
-                val media = snap?.getString("media") ?: ""
-                val time = snap?.getTimestamp("time", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()
-                statuses = if ((text.isNotBlank() || media.isNotEmpty()) && time != null &&
-                    System.currentTimeMillis() - time.time < DAY
-                ) statuses + (id to Status(text, time, media, snap?.getBoolean("video") == true)) else statuses - id
-            }
+    fun applyStatus(id: String, snap: com.google.firebase.firestore.DocumentSnapshot?) {
+        val text = snap?.getString("text") ?: ""
+        val media = snap?.getString("media") ?: ""
+        val time = snap?.getTimestamp("time", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()
+        statuses = if ((text.isNotBlank() || media.isNotEmpty()) && time != null &&
+            System.currentTimeMillis() - time.time < DAY
+        ) statuses + (id to Status(text, time, media, snap?.getBoolean("video") == true)) else statuses - id
+    }
+    // status teman: dibaca sekali per muat ulang, tanpa listener
+    LaunchedEffect(ids, HomeRefresh.tick) {
+        ids.filter { it != myself.id }.forEach { id ->
+            watch(db.collection("statuses").document(id), false) { applyStatus(id, it) }
         }
-        onDispose { regs.forEach { it?.remove() } }
+    }
+    // status sendiri: dipantau langsung hanya saat aplikasi tampil, dicabut saat ke latar
+    OnlyWhenStarted(myself.id) {
+        listOf(watch(db.collection("statuses").document(myself.id), true) { applyStatus(myself.id, it) })
     }
 
     val mine = statuses[myself.id]
