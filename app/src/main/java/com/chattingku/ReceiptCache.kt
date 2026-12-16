@@ -2,18 +2,20 @@ package com.chattingku
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateMapOf
 
 // Menyimpan status "sampai" dan "dibaca" per chat di memori dan di HP.
 // Nilainya hanya boleh naik, jadi centang 2 tidak kembali jadi 1 saat keluar-masuk chat.
 object ReceiptCache {
     private var prefs: SharedPreferences? = null
-    private val memory = mutableMapOf<String, Long>()
+    // state Compose: layar yang membaca nilai ini otomatis ikut diperbarui
+    private val memory = mutableStateMapOf<String, Long>()
 
     fun init(context: Context) {
         if (prefs == null) prefs = context.applicationContext.getSharedPreferences("receipts", Context.MODE_PRIVATE)
     }
 
-    private fun get(key: String): Long = memory.getOrPut(key) { prefs?.getLong(key, 0L) ?: 0L }
+    private fun get(key: String): Long = memory[key] ?: (prefs?.getLong(key, 0L) ?: 0L)
 
     private fun raise(key: String, value: Long): Boolean {
         if (value <= get(key)) return false

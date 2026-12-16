@@ -219,7 +219,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                     if (!(ChatPrefs.hidden(context, chatOf(u.id)) && info.date == null))
                     PersonCard(u, info.text, { selectedId = u.id },
                         { if (picked == null) { onOpen(u) } else { picked = if (picked?.id == u.id) null else u } },
-                        onLongClick = { picked = u }, selected = picked?.id == u.id,
+                        onLongClick = { picked = u }, selected = picked?.id == u.id, live = true,
                         lead = { if (info.mine) SentTicks(info.status) }) {
                         Column(horizontalAlignment = Alignment.End) {
                             info.date?.let {
@@ -317,8 +317,11 @@ private fun PeopleList(
 fun PersonCard(
     user: User, subtitle: String, onAvatar: () -> Unit, onClick: () -> Unit,
     lead: @Composable () -> Unit = {}, onLongClick: (() -> Unit)? = null,
-    selected: Boolean = false, trailing: @Composable () -> Unit = {}
+    selected: Boolean = false, live: Boolean = false, trailing: @Composable () -> Unit = {}
 ) {
+    // di daftar chat, status online teman dipantau langsung agar sama dengan di PM
+    @Suppress("NAME_SHADOWING")
+    val user = rememberLiveUser(user, live)
     val now = rememberNow()
     val online = isOnline(user, now)
     Column {
@@ -377,24 +380,44 @@ private fun SentTicks(status: Int) {
     }
 }
 
+// Memantau profil satu teman secara langsung (online/offline dan terakhir online)
+@Composable
+private fun rememberLiveUser(user: User, enabled: Boolean): User {
+    var fresh by remember(user.id) { mutableStateOf<User?>(null) }
+    DisposableEffect(user.id, enabled) {
+        if (!enabled) return@DisposableEffect onDispose { }
+        val reg = FirebaseFirestore.getInstance().collection("users").document(user.id)
+            .addSnapshotListener { snap, _ -> if (snap != null && snap.exists()) fresh = snap.toUser() }
+        onDispose { reg.remove() }
+    }
+    val f = fresh ?: return user
+    // pakai data yang paling baru antara daftar dan pantauan langsung
+    return if (maxOf(f.lastSeen, f.lastOnline) >= maxOf(user.lastSeen, user.lastOnline)) f else user
+}
+
 @Composable
 private fun chatInfo(me: String, other: String): ChatInfo {
     val chatId = listOf(me, other).sorted().joinToString("_")
     val docs = rememberMessages(chatId, PAGE, live = false)
     var readAt by remember(other) { mutableStateOf<Long?>(null) }
     ReceiptCache.init(androidx.compose.ui.platform.LocalContext.current)
-    var otherDelivered by remember(chatId) { mutableStateOf(ReceiptCache.delivered(chatId)) }
-    var otherRead by remember(chatId) { mutableStateOf(ReceiptCache.read(chatId)) }
+    // dibaca langsung dari ReceiptCache, jadi ikut berubah saat PM atau pantauan di bawah memperbarui
+    val otherDelivered = ReceiptCache.delivered(chatId)
+    val otherRead = ReceiptCache.read(chatId)
+    DisposableEffect(chatId) {
+        val reg = FirebaseFirestore.getInstance().collection("chats").document(chatId)
+            .collection("state").document(other).addSnapshotListener { snap, _ ->
+                if (snap != null) ReceiptCache.update(
+                    chatId, snap.time("deliveredAt")?.time ?: 0L, snap.time("readAt")?.time ?: 0L
+                )
+            }
+        onDispose { reg.remove() }
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val newest = docs.firstOrNull()
     LaunchedEffect(other, HomeRefresh.tick, newest?.id) {
         val states = FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("state")
         states.document(me).get().addOnSuccessListener { readAt = it.time("readAt")?.time ?: 0L }
-        states.document(other).get().addOnSuccessListener {
-            ReceiptCache.update(chatId, it.time("deliveredAt")?.time ?: 0L, it.time("readAt")?.time ?: 0L)
-            otherDelivered = ReceiptCache.delivered(chatId)
-            otherRead = ReceiptCache.read(chatId)
-        }
         // tandai "sampai" hanya bila ada pesan masuk yang benar-benar baru
         val marks = context.getSharedPreferences("delivered", android.content.Context.MODE_PRIVATE)
         if (newest != null && newest.senderId == other && newest.time.time > marks.getLong(chatId, 0L)) {
