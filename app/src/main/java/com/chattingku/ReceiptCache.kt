@@ -33,6 +33,15 @@ object ReceiptCache {
         raise("r_$chatId", read)
     }
 
+    // Tanda dibaca milik kita yang tersimpan di HP ini (0 = belum diketahui)
+    fun myRead(chatId: String) = get("w_$chatId")
+
+    // Dipakai sekali bila HP ini belum punya catatan: isi dari server
+    fun restoreMyRead(chatId: String, serverReadAt: Long) { raise("w_$chatId", maxOf(serverReadAt, 1L)) }
+
+    private val askedOwnRead = mutableSetOf<String>()
+    fun askOwnReadOnce(chatId: String) = askedOwnRead.add(chatId)
+
     // Tanda dibaca milik kita: true hanya jika pesan lawan ini lebih baru dari yang sudah pernah ditulis,
     // sehingga masuk lagi ke chat yang sama tidak menulis ulang ke Firestore
     fun shouldWriteRead(chatId: String, messageTime: Long) = raise("w_$chatId", messageTime)

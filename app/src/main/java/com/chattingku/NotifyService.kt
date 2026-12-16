@@ -94,7 +94,7 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         DebugLog.init(applicationContext)
         DebugLog.aksi("Notifikasi masuk (push)")
-        HomeRefresh.now()
+        HomeRefresh.now(force = true)
         val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val data = message.data
         val from = data["sender"] ?: return

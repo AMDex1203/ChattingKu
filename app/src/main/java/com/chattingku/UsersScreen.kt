@@ -97,7 +97,8 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     var query by remember(lastTab) { mutableStateOf("") }
     var searching by remember(lastTab) { mutableStateOf(false) }
 
-    DisposableEffect(me) {
+    // listener Beranda dicabut saat aplikasi ke latar dan dipasang lagi saat tampil
+    OnlyWhenStarted(me) {
         // hanya profil sendiri yang dipantau
         val a = db.collection("users").document(me).listenL("Beranda/profil-sendiri") { snap, _ ->
             if (snap != null && snap.exists()) {
@@ -114,15 +115,42 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 if (e != null) error = e.localizedMessage ?: "Gagal memuat"
                 if (snap != null) friendSince = snap.documents.associate { it.id to it.time("since") }
             }
-        onDispose { a.remove(); b.remove(); c.remove() }
+        listOf(a, b, c)
     }
 
-    LaunchedEffect(me, HomeRefresh.tick, requestIds, friendSince.keys) {
-        db.collection("users").getL("Beranda/muat-semua-user")
+    // Beranda hanya memuat profil teman dan pengirim permintaan yang belum ada, sekali per id.
+    // Tidak ikut berubah saat recompose atau muat ulang.
+    LaunchedEffect(friendSince.keys, requestIds) {
+        val known = users.map { it.id }.toSet()
+        val missing = (friendSince.keys + requestIds).filter { it !in known && it !in cache.asked }
+        if (missing.isEmpty()) return@LaunchedEffect
+        cache.asked += missing
+        missing.chunked(10).forEach { chunk ->
+            db.collection("users").whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
+                .getL("Beranda/muat-profil-teman")
+                .addOnSuccessListener { snap -> users = mergeUsers(users, snap.documents.map { it.toUser() }) }
+                .addOnFailureListener {
+                    cache.asked -= chunk.toSet()
+                    error = it.localizedMessage ?: "Gagal memuat"
+                }
+        }
+    }
+
+    // Daftar semua pengguna hanya dimuat saat tab Tambah dibuka, dan paling cepat tiap 10 menit
+    LaunchedEffect(lastTab) {
+        if (lastTab != 1 || cache.loadingAll) return@LaunchedEffect
+        if (cache.allLoadedAt != 0L && System.currentTimeMillis() - cache.allLoadedAt < 10 * 60_000) return@LaunchedEffect
+        cache.loadingAll = true
+        db.collection("users").getL("Tambah/muat-semua-user")
             .addOnSuccessListener { snap ->
-                users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
+                users = mergeUsers(users, snap.documents.map { it.toUser() })
+                cache.allLoadedAt = System.currentTimeMillis()
+                cache.loadingAll = false
             }
-            .addOnFailureListener { error = it.localizedMessage ?: "Gagal memuat" }
+            .addOnFailureListener {
+                cache.loadingAll = false
+                error = it.localizedMessage ?: "Gagal memuat"
+            }
     }
 
     val myself = users.firstOrNull { it.id == me } ?: User(me, "")
@@ -384,11 +412,21 @@ private fun SentTicks(status: Int) {
 @Composable
 private fun rememberLiveUser(user: User, enabled: Boolean): User {
     var fresh by remember(user.id) { mutableStateOf<User?>(null) }
-    DisposableEffect(user.id, enabled) {
-        if (!enabled) return@DisposableEffect onDispose { }
-        val reg = FirebaseFirestore.getInstance().collection("users").document(user.id)
-            .listenL("Beranda/profil-teman-live") { snap, _ -> if (snap != null && snap.exists()) fresh = snap.toUser() }
-        onDispose { reg.remove() }
+    // baris yang hanya lewat sekilas (pindah tab, scroll cepat) tidak sempat membuka listener
+    var armed by remember(user.id) { mutableStateOf(false) }
+    LaunchedEffect(user.id, enabled) {
+        armed = false
+        if (enabled) {
+            kotlinx.coroutines.delay(1500)
+            armed = true
+        }
+    }
+    OnlyWhenStarted(user.id, enabled && armed) {
+        if (!(enabled && armed)) emptyList()
+        else listOf(
+            FirebaseFirestore.getInstance().collection("users").document(user.id)
+                .listenL("Beranda/profil-teman-live") { snap, _ -> if (snap != null && snap.exists()) fresh = snap.toUser() }
+        )
     }
     val f = fresh ?: return user
     // pakai data yang paling baru antara daftar dan pantauan langsung
@@ -399,26 +437,56 @@ private fun rememberLiveUser(user: User, enabled: Boolean): User {
 private fun chatInfo(me: String, other: String): ChatInfo {
     val chatId = listOf(me, other).sorted().joinToString("_")
     val docs = rememberMessages(chatId, PAGE, live = false)
-    var readAt by remember(other) { mutableStateOf<Long?>(null) }
-    ReceiptCache.init(androidx.compose.ui.platform.LocalContext.current)
-    // dibaca langsung dari ReceiptCache, jadi ikut berubah saat PM atau pantauan di bawah memperbarui
+    val context = androidx.compose.ui.platform.LocalContext.current
+    ReceiptCache.init(context)
+    val states = FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("state")
+    val newest = docs.firstOrNull()
+
+    // status sampai/dibaca dari teman; dibaca langsung dari ReceiptCache agar ikut berubah saat PM memperbarui
     val otherDelivered = ReceiptCache.delivered(chatId)
     val otherRead = ReceiptCache.read(chatId)
-    DisposableEffect(chatId) {
-        val reg = FirebaseFirestore.getInstance().collection("chats").document(chatId)
-            .collection("state").document(other).listenL("Beranda/status-baca-teman-live") { snap, _ ->
+    // tanda dibaca milik sendiri disimpan di HP ini (0 = belum diketahui)
+    val readAt = ReceiptCache.myRead(chatId)
+
+    val last = newest
+    val text = when {
+        last == null -> "Mulai chat"
+        last.deleted -> "Pesan dihapus"
+        else -> voiceLabel(last.text)
+    }
+    val unread = if (readAt == 0L) 0 else docs.count { it.senderId == other && !it.deleted && it.time.time > readAt }
+    val lastTime = last?.time?.time ?: 0L
+    val mine = last != null && last.senderId == me && !last.deleted
+    val status = when {
+        lastTime <= otherRead -> 2
+        lastTime <= otherDelivered -> 1
+        else -> 0
+    }
+
+    // Pantau status teman hanya bila pesan terakhir milik kita dan belum dibaca.
+    // Setelah dibaca (centang biru) tidak ada listener lagi untuk chat ini.
+    val needListener = mine && status < 2
+    OnlyWhenStarted(chatId, needListener) {
+        if (!needListener) emptyList()
+        else listOf(
+            states.document(other).listenL("Beranda/status-baca-teman") { snap, _ ->
                 if (snap != null) ReceiptCache.update(
                     chatId, snap.time("deliveredAt")?.time ?: 0L, snap.time("readAt")?.time ?: 0L
                 )
             }
-        onDispose { reg.remove() }
+        )
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val newest = docs.firstOrNull()
-    LaunchedEffect(other, HomeRefresh.tick, newest?.id) {
-        val states = FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("state")
-        states.document(me).getL("Beranda/baca-status-sendiri").addOnSuccessListener { readAt = it.time("readAt")?.time ?: 0L }
-        // tandai "sampai" hanya bila ada pesan masuk yang benar-benar baru
+
+    // 1 teman = 1x baca, dan hanya bila HP ini belum punya catatan baca untuk chat ini
+    LaunchedEffect(chatId) {
+        if (ReceiptCache.myRead(chatId) == 0L && ReceiptCache.askOwnReadOnce(chatId)) {
+            states.document(me).getL("Beranda/baca-status-sendiri")
+                .addOnSuccessListener { ReceiptCache.restoreMyRead(chatId, it.time("readAt")?.time ?: 0L) }
+        }
+    }
+
+    // tandai "sampai" hanya bila ada pesan masuk yang benar-benar baru
+    LaunchedEffect(other, newest?.id) {
         val marks = context.getSharedPreferences("delivered", android.content.Context.MODE_PRIVATE)
         if (newest != null && newest.senderId == other && newest.time.time > marks.getLong(chatId, 0L)) {
             states.document(me).setL(
@@ -427,22 +495,6 @@ private fun chatInfo(me: String, other: String): ChatInfo {
             )
             marks.edit().putLong(chatId, newest.time.time).apply()
         }
-    }
-    val last = docs.firstOrNull()
-    val text = when {
-        last == null -> "Mulai chat"
-        last.deleted -> "Pesan dihapus"
-        else -> voiceLabel(last.text)
-    }
-    val unread = readAt?.let { read ->
-        docs.count { it.senderId == other && !it.deleted && it.time.time > read }
-    } ?: 0
-    val lastTime = last?.time?.time ?: 0L
-    val mine = last != null && last.senderId == me && !last.deleted
-    val status = when {
-        lastTime <= otherRead -> 2
-        lastTime <= otherDelivered -> 1
-        else -> 0
     }
     return ChatInfo(text, last?.time, unread, mine, status)
 }
@@ -792,7 +844,15 @@ private fun FooterBar(myself: User, pending: Int) {
     }
 }
 
+private fun mergeUsers(old: List<User>, fresh: List<User>): List<User> {
+    val ids = fresh.map { it.id }.toSet()
+    return (old.filter { it.id !in ids } + fresh).sortedBy { it.name.lowercase() }
+}
+
 private class HomeCache {
+    val asked = mutableSetOf<String>()
+    var allLoadedAt = 0L
+    var loadingAll = false
     var users = listOf<User>()
     var friendSince = mapOf<String, Date?>()
     var requestIds = setOf<String>()

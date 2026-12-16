@@ -21,13 +21,22 @@ private val verifiedCache = mutableMapOf<String, Boolean>()
 // Centang biru: hanya admin yang bisa memberi, lewat koleksi "verified" di Firebase Console
 @Composable
 fun VerifiedBadge(uid: String, tint: Color = Color(0xFF1D9BF0)) {
-    var verified by remember(uid) { mutableStateOf(verifiedCache[uid] == true) }
-    // dibaca sekali per sesi, tanpa listener
+    val prefs = androidx.compose.ui.platform.LocalContext.current
+        .getSharedPreferences("verified_cache", android.content.Context.MODE_PRIVATE)
+    // hasil terakhir disimpan di HP selama 12 jam, jadi tidak dibaca ulang tiap aplikasi dibuka
+    fun saved(): Boolean? {
+        val time = prefs.getLong("t_$uid", 0L)
+        return if (time != 0L && System.currentTimeMillis() - time < 12 * 3_600_000L) prefs.getBoolean("v_$uid", false) else null
+    }
+    var verified by remember(uid) { mutableStateOf(verifiedCache[uid] ?: saved() ?: false) }
     LaunchedEffect(uid) {
-        if (uid !in verifiedCache) FirebaseFirestore.getInstance().collection("verified").document(uid).getL("Lencana/cek-verifikasi")
+        if (uid in verifiedCache) return@LaunchedEffect
+        saved()?.let { verifiedCache[uid] = it; verified = it; return@LaunchedEffect }
+        FirebaseFirestore.getInstance().collection("verified").document(uid).getL("Lencana/cek-verifikasi")
             .addOnSuccessListener {
                 verifiedCache[uid] = it.exists()
                 verified = it.exists()
+                prefs.edit().putBoolean("v_$uid", it.exists()).putLong("t_$uid", System.currentTimeMillis()).apply()
             }
     }
     if (verified) AnimatedSeal(tint)

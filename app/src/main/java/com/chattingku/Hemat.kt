@@ -12,8 +12,14 @@ object HomeRefresh {
     var tick by mutableIntStateOf(0)
         private set
 
-    fun now() {
+    private var lastTickAt = 0L
+
+    // force = true untuk notifikasi masuk; buka aplikasi berulang dalam 60 detik tidak memuat ulang
+    fun now(force: Boolean = false) {
         Handler(Looper.getMainLooper()).post {
+            val time = System.currentTimeMillis()
+            if (!force && time - lastTickAt < 60_000) return@post
+            lastTickAt = time
             tick++
             DebugLog.aksi("Beranda dimuat ulang (tick $tick)")
         }

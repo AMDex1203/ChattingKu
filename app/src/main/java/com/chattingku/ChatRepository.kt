@@ -178,7 +178,11 @@ object ChatRepository {
     }
 
     // Beranda: sekali baca, hanya pesan yang lebih baru dari salinan lokal
-    suspend fun fetchNew(context: Context, chat: String) {
+    private val fetchedAtTick = mutableMapOf<String, Int>()
+
+    suspend fun fetchNew(context: Context, chat: String, tick: Int) {
+        if (fetchedAtTick[chat] == tick) return // sudah diambil pada muat ulang ini
+        fetchedAtTick[chat] = tick
         val newest = load(context, chat, 1).firstOrNull()?.time
         val request = if (newest == null) query(chat) else query(chat).whereGreaterThan("time", Timestamp(newest))
         request.getL("Beranda/pesan-terbaru ($chat)").addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
@@ -207,7 +211,7 @@ fun rememberMessages(
         val reg = ChatRepository.sync(context, chat, { pending = it }, onError)
         onDispose { reg.remove() }
     } else LaunchedEffect(chat, HomeRefresh.tick) {
-        ChatRepository.fetchNew(context, chat)
+        ChatRepository.fetchNew(context, chat, HomeRefresh.tick)
     }
     val cleared = ChatPrefs.cleared(context, chat)
     return remember(local, pending, cleared) {
