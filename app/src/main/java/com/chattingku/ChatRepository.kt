@@ -45,6 +45,16 @@ private class MessageStore(context: Context) : SQLiteOpenHelper(context, "chat.d
         }
     }
 
+    // jumlah pesan chat ini di database lokal (yang belum dibersihkan)
+    fun count(chat: String, after: Long): Int = readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM m WHERE chat = ? AND time > ?", arrayOf(chat, after.toString())
+    ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    // waktu pesan tertua yang ada di database lokal
+    fun oldest(chat: String, after: Long): Long? = readableDatabase.rawQuery(
+        "SELECT MIN(time) FROM m WHERE chat = ? AND time > ?", arrayOf(chat, after.toString())
+    ).use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+
     fun load(chat: String, limit: Int): List<Message> = readableDatabase.rawQuery(
         "SELECT id, sender, body, time, reply, deleted FROM m WHERE chat = ? ORDER BY time DESC LIMIT $limit",
         arrayOf(chat)
@@ -90,6 +100,7 @@ object ChatRepository {
         io.execute {
             db.save(chat, fresh)
             Handler(Looper.getMainLooper()).post { version++ }
+            ChatBackup.backupSoon(context) // file .bak ikut diperbarui saat ada pesan baru
         }
     }
 
@@ -188,10 +199,42 @@ object ChatRepository {
         request.getL("Beranda/pesan-terbaru ($chat)").addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
     }
 
-    // Scroll ke atas: ambil 30 pesan lebih lama dari server
-    fun loadOlder(context: Context, chat: String, before: Date) {
-        query(chat).startAfter(Timestamp(before)).getL("PM/pesan-lama ($chat)").addOnSuccessListener { snap ->
-            save(context, chat, snap.documents.map { it.toMessage() })
+    private var backupTried = false
+
+    // Scroll ke atas: pesan lama dicari berurutan, dan server hanya dipakai bila benar-benar belum ada
+    //   1. database lokal (isinya sudah dipulihkan dari file chat_UID.bak)
+    //   2. file .bak, dibaca ulang sekali per sesi bila database lokal kurang
+    //   3. server, hanya sekali per chat sampai awal percakapan ditemukan
+    suspend fun ensureOlder(context: Context, chat: String, needed: Int) {
+        val cleared = ChatPrefs.cleared(context, chat)
+        val store = db(context)
+        val have = withContext(Dispatchers.IO) { store.count(chat, cleared) }
+        if (have >= needed) {
+            DebugLog.aksi("Pesan lama ($chat): cukup di database lokal ($have pesan), tanpa baca server")
+            return
+        }
+        if (!backupTried) {
+            backupTried = true
+            val afterBak = withContext(Dispatchers.IO) {
+                ChatBackup.importNow(context)
+                store.count(chat, cleared)
+            }
+            DebugLog.aksi("Pesan lama ($chat): file .bak dibaca, pesan lokal $have -> $afterBak")
+            if (afterBak >= needed) return
+        }
+        val marks = context.getSharedPreferences("chat_sync", Context.MODE_PRIVATE)
+        if (marks.getBoolean("start_$chat", false)) {
+            DebugLog.aksi("Pesan lama ($chat): awal percakapan sudah tercapai, tidak ada yang diambil")
+            return
+        }
+        val oldest = withContext(Dispatchers.IO) { store.oldest(chat, cleared) } ?: return
+        query(chat).startAfter(Timestamp(Date(oldest))).getL("PM/pesan-lama ($chat)").addOnSuccessListener { snap ->
+            val list = snap.documents.map { it.toMessage() }
+            save(context, chat, list)
+            // kurang dari satu halaman berarti awal percakapan sudah ketemu, tidak perlu ditanyakan lagi
+            if (list.size < PAGE || list.all { it.time.time <= cleared }) {
+                marks.edit().putBoolean("start_$chat", true).apply()
+            }
         }
     }
 }

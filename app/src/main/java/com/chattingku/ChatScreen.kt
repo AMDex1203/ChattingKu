@@ -123,9 +123,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         sentTyping = if (on) System.currentTimeMillis() else 0L
     }
 
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     DisposableEffect(chatId) {
         DebugLog.aksi("Buka PM dengan ${partner.name} (chat $chatId)")
-        onDispose { DebugLog.aksi("Tutup PM dengan ${partner.name}") }
+        onDispose {
+            DebugLog.aksi("Tutup PM dengan ${partner.name}")
+            ChatBackup.backupSoon(appContext, 3_000) // simpan ke file .bak setelah PM ditutup
+        }
     }
 
     DisposableEffect(chatId) {
@@ -185,8 +189,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= messages.size - 3
     LaunchedEffect(atTop) {
         if (atTop) {
-            ChatRepository.loadOlder(context, chatId, messages.last().time)
-            limit += PAGE
+            // database lokal dan file .bak dipakai dulu; server hanya bila pesan lama benar-benar belum ada
+            val next = limit + PAGE
+            ChatRepository.ensureOlder(context, chatId, next)
+            limit = next
         }
     }
     // geser ke bawah agar gelembung mengetik terlihat, kecuali sedang membaca pesan lama
