@@ -59,10 +59,10 @@ object ChatBackup {
         val prefs = context.getSharedPreferences("backup", Context.MODE_PRIVATE)
         prefs.getString("key_$uid", null)?.let { return Base64.decode(it, Base64.NO_WRAP) }
         val doc = FirebaseFirestore.getInstance().collection("backupKeys").document(uid)
-        val saved = Tasks.await(doc.get(Source.SERVER), 15, TimeUnit.SECONDS).getString("key")
+        val saved = Tasks.await(doc.getL("Backup/ambil-kunci", Source.SERVER), 15, TimeUnit.SECONDS).getString("key")
         val text = saved ?: Base64.encodeToString(
             ByteArray(32).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP
-        ).also { Tasks.await(doc.set(mapOf("key" to it)), 15, TimeUnit.SECONDS) }
+        ).also { Tasks.await(doc.setL(mapOf("key" to it), "Backup/simpan-kunci"), 15, TimeUnit.SECONDS) }
         prefs.edit().putString("key_$uid", text).apply()
         return Base64.decode(text, Base64.NO_WRAP)
     }

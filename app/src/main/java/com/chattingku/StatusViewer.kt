@@ -79,9 +79,9 @@ internal fun StatusViewer(
     DisposableEffect(user.id, status.time.time) {
         val views = db.collection("statuses").document(user.id).collection("views")
         val reg = if (mine) views.whereEqualTo("statusTime", status.time.time)
-            .addSnapshotListener { snap, _ -> viewers = snap?.documents?.map { it.id } ?: emptyList() }
+            .listenL("Status/daftar-penonton") { snap, _ -> viewers = snap?.documents?.map { it.id } ?: emptyList() }
         else {
-            views.document(me).set(mapOf("statusTime" to status.time.time, "time" to FieldValue.serverTimestamp()))
+            views.document(me).setL(mapOf("statusTime" to status.time.time, "time" to FieldValue.serverTimestamp()), "Status/catat-dilihat")
             null
         }
         onDispose { reg?.remove() }
@@ -154,11 +154,11 @@ internal fun StatusViewer(
         val chatId = listOf(me, user.id).sorted().joinToString("_")
         val label = status.text.ifEmpty { if (status.video) "Video" else "Foto" }.take(80)
         val message = db.collection("chats").document(chatId).collection("messages").document()
-        message.set(mapOf(
+        message.setL(mapOf(
             "senderId" to me, "text" to "↪ Status: $label\n${reply.trim()}".take(1000),
             "time" to FieldValue.serverTimestamp(),
             "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
-        )).addOnSuccessListener { sendPush(chatId, message.id) }
+        ), "Status/balas-status").addOnSuccessListener { sendPush(chatId, message.id) }
             .addOnFailureListener { toast("Gagal mengirim balasan") }
         reply = ""
         panel = ""
@@ -166,10 +166,10 @@ internal fun StatusViewer(
     }
 
     fun report(reason: String) {
-        db.collection("reports").add(mapOf(
+        db.collection("reports").addL(mapOf(
             "from" to me, "about" to user.id, "reason" to reason, "text" to status.text,
             "media" to status.media, "time" to FieldValue.serverTimestamp()
-        )).addOnSuccessListener { toast("Laporan terkirim") }.addOnFailureListener { toast("Gagal melapor") }
+        ), "Status/laporkan").addOnSuccessListener { toast("Laporan terkirim") }.addOnFailureListener { toast("Gagal melapor") }
         panel = ""
     }
 

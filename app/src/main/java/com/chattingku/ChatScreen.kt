@@ -117,16 +117,21 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun setTyping(on: Boolean) {
-        states.document(me).set(
-            mapOf("typingAt" to if (on) FieldValue.serverTimestamp() else null), SetOptions.merge()
+        states.document(me).setL(
+            mapOf("typingAt" to if (on) FieldValue.serverTimestamp() else null), "PM/status-mengetik", SetOptions.merge()
         )
         sentTyping = if (on) System.currentTimeMillis() else 0L
     }
 
     DisposableEffect(chatId) {
+        DebugLog.aksi("Buka PM dengan ${partner.name} (chat $chatId)")
+        onDispose { DebugLog.aksi("Tutup PM dengan ${partner.name}") }
+    }
+
+    DisposableEffect(chatId) {
         val a = db.collection("users").document(partner.id)
-            .addSnapshotListener { snap, _ -> if (snap != null && snap.exists()) live = snap.toUser() }
-        val b = states.document(partner.id).addSnapshotListener { snap, _ ->
+            .listenL("PM/profil-teman") { snap, _ -> if (snap != null && snap.exists()) live = snap.toUser() }
+        val b = states.document(partner.id).listenL("PM/status-baca-teman") { snap, _ ->
             ReceiptCache.update(
                 chatId,
                 snap?.getTimestamp("deliveredAt")?.toDate()?.time ?: 0L,
@@ -154,7 +159,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             // tulis hanya bila ada pesan lawan yang lebih baru dari yang pernah ditandai
             if (ReceiptCache.shouldWriteRead(chatId, last.time.time)) {
                 val time = Timestamp(last.time)
-                states.document(me).set(mapOf("readAt" to time, "deliveredAt" to time), SetOptions.merge())
+                states.document(me).setL(mapOf("readAt" to time, "deliveredAt" to time), "PM/tandai-dibaca", SetOptions.merge())
             }
         }
     }
@@ -204,7 +209,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         )
         replyTo?.let { data["replyId"] = it.id }
         val message = ref.document()
-        message.set(data)
+        message.setL(data, "PM/kirim-pesan")
             .addOnSuccessListener { sendPush(chatId, message.id) }
             .addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
@@ -336,7 +341,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             confirmButton = {
                 TextButton({
                     ref.document(m.id)
-                        .update(mapOf("text" to "", "deleted" to true, "replyId" to FieldValue.delete()))
+                        .updateL(mapOf("text" to "", "deleted" to true, "replyId" to FieldValue.delete()), "PM/hapus-untuk-semua")
                         .addOnFailureListener { error = it.localizedMessage ?: "Gagal menghapus" }
                     toDelete = null
                 }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }

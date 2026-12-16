@@ -118,7 +118,7 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
                         data["media"] = upload(context, uri, video)
                         data["video"] = video
                     }
-                    Tasks.await(doc.set(data), 15, java.util.concurrent.TimeUnit.SECONDS)
+                    Tasks.await(doc.setL(data, "Status/unggah"), 15, java.util.concurrent.TimeUnit.SECONDS)
                     if (old.isNotEmpty()) runCatching { deleteMedia(old) }
                 }
             }.onSuccess { editing = false; picked = null }
@@ -159,7 +159,7 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
         statuses[u.id]?.let { status ->
             StatusViewer(u, myself.id, friends, status, { viewing = null }) {
                 viewing = null
-                doc.delete()
+                doc.deleteL("Status/hapus")
                 if (status.media.isNotEmpty()) scope.launch(Dispatchers.IO) {
                     runCatching { deleteMedia(status.media) }
                 }

@@ -99,18 +99,18 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
 
     DisposableEffect(me) {
         // hanya profil sendiri yang dipantau
-        val a = db.collection("users").document(me).addSnapshotListener { snap, _ ->
+        val a = db.collection("users").document(me).listenL("Beranda/profil-sendiri") { snap, _ ->
             if (snap != null && snap.exists()) {
                 users = (users.filter { it.id != me } + snap.toUser()).sortedBy { it.name.lowercase() }
                 myUsername = snap.getString("username") ?: ""
             }
         }
         val c = db.collection("users").document(me).collection("requests")
-            .addSnapshotListener { snap, _ ->
+            .listenL("Beranda/permintaan-masuk") { snap, _ ->
                 if (snap != null) requestIds = snap.documents.map { it.id }.toSet()
             }
         val b = db.collection("users").document(me).collection("friends")
-            .addSnapshotListener { snap, e ->
+            .listenL("Beranda/daftar-teman") { snap, e ->
                 if (e != null) error = e.localizedMessage ?: "Gagal memuat"
                 if (snap != null) friendSince = snap.documents.associate { it.id to it.time("since") }
             }
@@ -118,7 +118,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     }
 
     LaunchedEffect(me, HomeRefresh.tick, requestIds, friendSince.keys) {
-        db.collection("users").get()
+        db.collection("users").getL("Beranda/muat-semua-user")
             .addOnSuccessListener { snap ->
                 users = snap.documents.map { it.toUser() }.sortedBy { it.name.lowercase() }
             }
@@ -140,7 +140,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
 
     fun sendRequest(id: String) {
         users2.document(id).collection("requests").document(me)
-            .set(mapOf("since" to FieldValue.serverTimestamp()))
+            .setL(mapOf("since" to FieldValue.serverTimestamp()), "Pertemanan/kirim-permintaan")
             .addOnFailureListener(::fail)
     }
 
@@ -151,12 +151,12 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
             .set(users2.document(id).collection("friends").document(me), data)
             .delete(users2.document(me).collection("requests").document(id))
             .delete(users2.document(id).collection("requests").document(me))
-            .commit()
+            .commitL("Pertemanan/terima", 2, 2)
             .addOnFailureListener(::fail)
     }
 
     fun reject(id: String) {
-        users2.document(me).collection("requests").document(id).delete().addOnFailureListener(::fail)
+        users2.document(me).collection("requests").document(id).deleteL("Pertemanan/tolak").addOnFailureListener(::fail)
     }
 
     Scaffold(
@@ -387,7 +387,7 @@ private fun rememberLiveUser(user: User, enabled: Boolean): User {
     DisposableEffect(user.id, enabled) {
         if (!enabled) return@DisposableEffect onDispose { }
         val reg = FirebaseFirestore.getInstance().collection("users").document(user.id)
-            .addSnapshotListener { snap, _ -> if (snap != null && snap.exists()) fresh = snap.toUser() }
+            .listenL("Beranda/profil-teman-live") { snap, _ -> if (snap != null && snap.exists()) fresh = snap.toUser() }
         onDispose { reg.remove() }
     }
     val f = fresh ?: return user
@@ -406,7 +406,7 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     val otherRead = ReceiptCache.read(chatId)
     DisposableEffect(chatId) {
         val reg = FirebaseFirestore.getInstance().collection("chats").document(chatId)
-            .collection("state").document(other).addSnapshotListener { snap, _ ->
+            .collection("state").document(other).listenL("Beranda/status-baca-teman-live") { snap, _ ->
                 if (snap != null) ReceiptCache.update(
                     chatId, snap.time("deliveredAt")?.time ?: 0L, snap.time("readAt")?.time ?: 0L
                 )
@@ -417,13 +417,13 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     val newest = docs.firstOrNull()
     LaunchedEffect(other, HomeRefresh.tick, newest?.id) {
         val states = FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("state")
-        states.document(me).get().addOnSuccessListener { readAt = it.time("readAt")?.time ?: 0L }
+        states.document(me).getL("Beranda/baca-status-sendiri").addOnSuccessListener { readAt = it.time("readAt")?.time ?: 0L }
         // tandai "sampai" hanya bila ada pesan masuk yang benar-benar baru
         val marks = context.getSharedPreferences("delivered", android.content.Context.MODE_PRIVATE)
         if (newest != null && newest.senderId == other && newest.time.time > marks.getLong(chatId, 0L)) {
-            states.document(me).set(
+            states.document(me).setL(
                 mapOf("deliveredAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()),
-                SetOptions.merge()
+                "Beranda/tandai-sampai", SetOptions.merge()
             )
             marks.edit().putLong(chatId, newest.time.time).apply()
         }
@@ -459,7 +459,7 @@ private fun Profile(user: User, username: String) {
         if (uri != null) {
             val photo = encodePhoto(context, uri)
             if (photo == null) status = "Foto tidak bisa dibaca"
-            else doc.set(mapOf("photo" to photo), SetOptions.merge())
+            else doc.setL(mapOf("photo" to photo), "Profil/ganti-foto", SetOptions.merge())
                 .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
         }
     }
@@ -557,7 +557,7 @@ private fun Profile(user: User, username: String) {
             },
             confirmButton = {
                 Button({
-                    doc.set(mapOf("name" to name.trim(), "about" to about.trim()), SetOptions.merge())
+                    doc.setL(mapOf("name" to name.trim(), "about" to about.trim()), "Profil/ubah-nama-about", SetOptions.merge())
                         .addOnFailureListener { status = it.localizedMessage ?: "Gagal" }
                     editing = false
                 }, enabled = name.isNotBlank()) { Text("Simpan") }
@@ -618,7 +618,7 @@ private fun AddFriend(
         sent = false
         val reg = foundId?.let { id ->
             db.collection("users").document(id).collection("requests").document(me)
-                .addSnapshotListener { snap, _ -> sent = snap?.exists() == true }
+                .listenL("Tambah/cek-permintaan-terkirim") { snap, _ -> sent = snap?.exists() == true }
         }
         onDispose { reg?.remove() }
     }
@@ -631,7 +631,7 @@ private fun AddFriend(
             return
         }
         message = "Mencari..."
-        db.collection("usernames").document(name).get()
+        db.collection("usernames").document(name).getL("Tambah/cari-username")
             .addOnSuccessListener {
                 val id = it.getString("uid")
                 foundId = id?.takeIf { found -> found != me }
@@ -722,7 +722,7 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
             .set(db.collection("usernames").document(name), mapOf("uid" to me))
             .set(db.collection("users").document(me), mapOf("username" to name), SetOptions.merge())
         if (current.isNotEmpty()) batch.delete(db.collection("usernames").document(current))
-        batch.commit()
+        batch.commitL("Profil/ganti-username", 2, if (current.isNotEmpty()) 1 else 0)
             .addOnSuccessListener { onClose() }
             .addOnFailureListener {
                 saving = false

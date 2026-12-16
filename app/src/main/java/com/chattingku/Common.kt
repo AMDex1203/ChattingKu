@@ -49,17 +49,17 @@ fun Presence(me: String) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 while (true) {
-                    doc.set(
+                    doc.setL(
                         mapOf("lastSeen" to FieldValue.serverTimestamp(), "lastOnline" to FieldValue.serverTimestamp()),
-                        SetOptions.merge()
+                        "Presence/denyut-online", SetOptions.merge()
                     )
                     delay(60_000)
                 }
             } finally {
                 // lastSeen dikosongkan agar langsung offline, lastOnline disimpan untuk "Terakhir online"
-                doc.set(
+                doc.setL(
                     mapOf("lastSeen" to null, "lastOnline" to FieldValue.serverTimestamp()),
-                    SetOptions.merge()
+                    "Presence/offline", SetOptions.merge()
                 )
             }
         }

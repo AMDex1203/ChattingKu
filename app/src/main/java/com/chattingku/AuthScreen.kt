@@ -51,7 +51,7 @@ fun AuthScreen() {
                 .addOnSuccessListener { result ->
                     FirebaseFirestore.getInstance().collection("users")
                         .document(result.user!!.uid)
-                        .set(mapOf("name" to displayName))
+                        .setL(mapOf("name" to displayName), "Auth/buat-profil")
                 }
                 .addOnFailureListener(fail)
         } else {

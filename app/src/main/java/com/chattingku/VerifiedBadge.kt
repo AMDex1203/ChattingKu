@@ -24,7 +24,7 @@ fun VerifiedBadge(uid: String, tint: Color = Color(0xFF1D9BF0)) {
     var verified by remember(uid) { mutableStateOf(verifiedCache[uid] == true) }
     // dibaca sekali per sesi, tanpa listener
     LaunchedEffect(uid) {
-        if (uid !in verifiedCache) FirebaseFirestore.getInstance().collection("verified").document(uid).get()
+        if (uid !in verifiedCache) FirebaseFirestore.getInstance().collection("verified").document(uid).getL("Lencana/cek-verifikasi")
             .addOnSuccessListener {
                 verifiedCache[uid] = it.exists()
                 verified = it.exists()

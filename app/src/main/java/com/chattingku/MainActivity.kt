@@ -22,17 +22,21 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         NotifyService.appVisible = true
+        DebugLog.aksi("Aplikasi tampil di layar")
         HomeRefresh.now()
     }
 
     override fun onStop() {
         NotifyService.appVisible = false
+        DebugLog.aksi("Aplikasi ke latar")
+        DebugLog.summary("aplikasi ke latar")
         ChatBackup.backup(this)
         super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DebugLog.init(this)
         enableEdgeToEdge()
         createMessageChannel(this)
         val app = applicationContext

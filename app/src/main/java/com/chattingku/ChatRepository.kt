@@ -150,9 +150,9 @@ object ChatRepository {
     ): ListenerRegistration {
         val marks = context.getSharedPreferences("chat_sync", Context.MODE_PRIVATE)
         var first = true
-        return query(chat).addSnapshotListener(MetadataChanges.INCLUDE) { snap, e ->
+        return query(chat).listenL("PM/sinkron-pesan ($chat)", MetadataChanges.INCLUDE) { snap, e ->
             if (e != null) onError(e.localizedMessage ?: "Gagal memuat")
-            if (snap == null) return@addSnapshotListener
+            if (snap == null) return@listenL
             val (pending, saved) = snap.documents.partition { it.metadata.hasPendingWrites() }
             // semua hasil snapshot, agar pesan tidak hilang sesaat selagi disimpan
             onPending(snap.documents.map { it.toMessage() })
@@ -167,7 +167,7 @@ object ChatRepository {
                         marks.edit().putLong(chat, newest).apply()
                         return
                     }
-                    query(chat).startAfter(page.last()).get().addOnSuccessListener { next ->
+                    query(chat).startAfter(page.last()).getL("PM/kejar-pesan-terlewat ($chat)").addOnSuccessListener { next ->
                         save(context, chat, next.documents.map { it.toMessage() })
                         catchUp(next.documents)
                     }
@@ -181,12 +181,12 @@ object ChatRepository {
     suspend fun fetchNew(context: Context, chat: String) {
         val newest = load(context, chat, 1).firstOrNull()?.time
         val request = if (newest == null) query(chat) else query(chat).whereGreaterThan("time", Timestamp(newest))
-        request.get().addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
+        request.getL("Beranda/pesan-terbaru ($chat)").addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
     }
 
     // Scroll ke atas: ambil 30 pesan lebih lama dari server
     fun loadOlder(context: Context, chat: String, before: Date) {
-        query(chat).startAfter(Timestamp(before)).get().addOnSuccessListener { snap ->
+        query(chat).startAfter(Timestamp(before)).getL("PM/pesan-lama ($chat)").addOnSuccessListener { snap ->
             save(context, chat, snap.documents.map { it.toMessage() })
         }
     }

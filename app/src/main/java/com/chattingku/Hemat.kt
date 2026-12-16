@@ -13,13 +13,18 @@ object HomeRefresh {
         private set
 
     fun now() {
-        Handler(Looper.getMainLooper()).post { tick++ }
+        Handler(Looper.getMainLooper()).post {
+            tick++
+            DebugLog.aksi("Beranda dimuat ulang (tick $tick)")
+        }
     }
 }
 
 // live = dipantau terus; selain itu cukup dibaca sekali
-fun watch(ref: DocumentReference, live: Boolean, onSnap: (DocumentSnapshot?) -> Unit): ListenerRegistration? {
-    if (live) return ref.addSnapshotListener { snap, _ -> onSnap(snap) }
-    ref.get().addOnSuccessListener { onSnap(it) }
+fun watch(
+    ref: DocumentReference, live: Boolean, tag: String = "Status/${ref.id}", onSnap: (DocumentSnapshot?) -> Unit
+): ListenerRegistration? {
+    if (live) return ref.listenL(tag) { snap, _ -> onSnap(snap) }
+    ref.getL(tag).addOnSuccessListener { onSnap(it) }
     return null
 }

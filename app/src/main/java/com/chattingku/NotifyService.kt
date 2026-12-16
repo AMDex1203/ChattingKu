@@ -35,7 +35,7 @@ object NotifyService {
 }
 
 private fun saveToken(uid: String, token: String) {
-    FirebaseFirestore.getInstance().collection("tokens").document(uid).set(mapOf("token" to token))
+    FirebaseFirestore.getInstance().collection("tokens").document(uid).setL(mapOf("token" to token), "Notif/simpan-token")
         .addOnFailureListener { toast("Token notifikasi gagal disimpan: ${it.message}") }
 }
 
@@ -87,10 +87,13 @@ fun sendPush(chatId: String, messageId: String) {
 
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
+        DebugLog.init(applicationContext)
         FirebaseAuth.getInstance().currentUser?.let { saveToken(it.uid, token) }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        DebugLog.init(applicationContext)
+        DebugLog.aksi("Notifikasi masuk (push)")
         HomeRefresh.now()
         val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val data = message.data
@@ -100,7 +103,7 @@ class PushService : FirebaseMessagingService() {
         val delivered = FirebaseFirestore.getInstance().collection("chats")
             .document(listOf(me, from).sorted().joinToString("_"))
             .collection("state").document(me)
-            .set(mapOf("deliveredAt" to FieldValue.serverTimestamp()), SetOptions.merge())
+            .setL(mapOf("deliveredAt" to FieldValue.serverTimestamp()), "Notif/tandai-sampai", SetOptions.merge())
 
         if (!NotifyService.appVisible || NotifyService.openChatWith != from)
             show(this, from, data["name"] ?: "Pesan baru", voiceLabel(data["text"] ?: ""))

@@ -156,10 +156,10 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
             file.renameTo(File(voiceFolder(context, true), "VN_" + url.substringAfterLast('/') + ".m4a"))
             val message = FirebaseFirestore.getInstance()
                 .collection("chats").document(chatId).collection("messages").document()
-            message.set(mapOf(
+            message.setL(mapOf(
                 "senderId" to me, "text" to "$VN$seconds|$url#${levels()}", "time" to FieldValue.serverTimestamp(),
                 "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
-            )).addOnSuccessListener { sendPush(chatId, message.id) }
+            ), "PM/kirim-voice-note").addOnSuccessListener { sendPush(chatId, message.id) }
         }.onSuccess { active = false }
             .onFailure { error = "Gagal mengirim, coba lagi" }
         busy = false
@@ -320,7 +320,7 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?) {
     val me = FirebaseAuth.getInstance().currentUser?.uid ?: ""
     var sender by remember(mine) { mutableStateOf(partner ?: ownPhotos[me] ?: User(me, "")) }
     LaunchedEffect(mine) {
-        if (mine && me !in ownPhotos) FirebaseFirestore.getInstance().collection("users").document(me).get()
+        if (mine && me !in ownPhotos) FirebaseFirestore.getInstance().collection("users").document(me).getL("PM/foto-pengirim")
             .addOnSuccessListener { ownPhotos[me] = it.toUser(); sender = it.toUser() }
     }
     LaunchedEffect(url, attempt) {
