@@ -111,16 +111,35 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var readAt by remember(chatId) { mutableStateOf(ReceiptCache.read(chatId)) }
     var typingAt by remember { mutableStateOf(0L) }
     var typing by remember { mutableStateOf(false) }
-    var sentTyping by remember { mutableStateOf(0L) }
+    var typingActive by remember { mutableStateOf(false) } // teman sudah diberi tahu kita sedang mengetik
+    var lastTypingWrite by remember { mutableStateOf(0L) }
     val now = rememberNow()
     val online = isOnline(live, now)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
-    fun setTyping(on: Boolean) {
+    fun writeTyping(on: Boolean, time: Long) {
         states.document(me).setL(
             mapOf("typingAt" to if (on) FieldValue.serverTimestamp() else null), "PM/status-mengetik", SetOptions.merge()
         )
-        sentTyping = if (on) System.currentTimeMillis() else 0L
+        lastTypingWrite = time
+    }
+
+    // Maksimal 1 tulis per 3 detik. Mulai mengetik langsung ditulis, lalu disegarkan tiap 10 detik.
+    fun typingChanged(blank: Boolean) {
+        val time = System.currentTimeMillis()
+        if (blank) {
+            if (typingActive) {
+                typingActive = false
+                if (time - lastTypingWrite >= 3_000) writeTyping(false, time)
+            }
+        } else if (!typingActive) {
+            if (time - lastTypingWrite >= 3_000) {
+                typingActive = true
+                writeTyping(true, time)
+            }
+        } else if (time - lastTypingWrite >= 10_000) {
+            writeTyping(true, time)
+        }
     }
 
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -132,7 +151,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         }
     }
 
-    DisposableEffect(chatId) {
+    // listener PM dicabut saat aplikasi ke latar dan dipasang ulang sekali saat kembali
+    OnlyWhenStarted(chatId) {
         val a = db.collection("users").document(partner.id)
             .listenL("PM/profil-teman") { snap, _ -> if (snap != null && snap.exists()) live = snap.toUser() }
         val b = states.document(partner.id).listenL("PM/status-baca-teman") { snap, _ ->
@@ -145,17 +165,20 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             readAt = ReceiptCache.read(chatId)
             typingAt = snap?.getTimestamp("typingAt")?.toDate()?.time ?: 0L
         }
-        onDispose {
-            a.remove()
-            b.remove()
-            setTyping(false)
-        }
+        listOf(a, b)
+    }
+    DisposableEffect(chatId) {
+        // keluar dari PM saat masih tercatat mengetik: bersihkan sekali
+        onDispose { if (typingActive) writeTyping(false, System.currentTimeMillis()) }
     }
     LaunchedEffect(typingAt) {
         typing = typingAt > 0 && System.currentTimeMillis() - typingAt < 30_000
         delay(12_000)
         typing = false
     }
+    // "mengetik" hilang begitu pesan dari teman sudah masuk
+    val partnerLast = messages.firstOrNull { it.senderId == partner.id }
+    val showTyping = typing && (partnerLast == null || partnerLast.time.time < typingAt)
     // Tandai dibaca hanya saat chat benar-benar tampil
     LaunchedEffect(messages) {
         val last = messages.firstOrNull { it.senderId == partner.id } ?: return@LaunchedEffect
@@ -196,7 +219,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         }
     }
     // geser ke bawah agar gelembung mengetik terlihat, kecuali sedang membaca pesan lama
-    LaunchedEffect(typing) { if (typing && list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
+    LaunchedEffect(showTyping) { if (showTyping && list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
 
     fun author(m: Message) = if (m.senderId == me) "Anda" else partner.name
     fun preview(m: Message?) = when {
@@ -220,7 +243,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             .addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
         replyTo = null
-        setTyping(false)
+        // pesan terkirim: teman otomatis berhenti melihat "mengetik"; timer di-reset tanpa menulis
+        typingActive = false
+        lastTypingWrite = 0L
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -245,7 +270,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             VerifiedBadge(partner.id, Color.White)
                         }
                         Text(when {
-                                typing -> "sedang mengetik..."
+                                showTyping -> "sedang mengetik..."
                                 online -> "online"
                                 else -> lastOnlineText(live, now)
                                     ?: live.about.ifBlank { "Hai, saya pakai ChattingKu" }
@@ -276,8 +301,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         TextField(
                             text, {
                                 text = it.take(1000)
-                                if (text.isBlank()) setTyping(false)
-                                else if (System.currentTimeMillis() - sentTyping > 10_000) setTyping(true)
+                                typingChanged(text.isBlank())
                             }, Modifier.weight(1f),
                             placeholder = { Text("Tulis pesan") }, maxLines = 4,
                             shape = RoundedCornerShape(28.dp),
@@ -303,7 +327,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                 Modifier.fillMaxSize().padding(pad).padding(horizontal = 12.dp),
                 state = list, reverseLayout = true
             ) {
-                item(key = "typing") { TypingBubble(typing) }
+                item(key = "typing") { TypingBubble(showTyping) }
                 itemsIndexed(messages, key = { _, m -> m.id }) { i, msg ->
                     val day = format(msg.time, "d MMMM yyyy")
                     val older = messages.getOrNull(i + 1)

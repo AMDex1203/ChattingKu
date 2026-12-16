@@ -94,6 +94,10 @@ class PushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         DebugLog.init(applicationContext)
         DebugLog.aksi("Notifikasi masuk (push)")
+        // chat pengirim wajib diambil ulang, chat lain tetap memakai hasil tersimpan
+        FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+            message.data["sender"]?.let { ChatRepository.invalidate(listOf(uid, it).sorted().joinToString("_")) }
+        }
         HomeRefresh.now(force = true)
         val me = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val data = message.data

@@ -189,11 +189,21 @@ object ChatRepository {
     }
 
     // Beranda: sekali baca, hanya pesan yang lebih baru dari salinan lokal
-    private val fetchedAtTick = mutableMapOf<String, Int>()
+    private const val FETCH_TTL_MS = 30_000L
+    private val lastFetchAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    suspend fun fetchNew(context: Context, chat: String, tick: Int) {
-        if (fetchedAtTick[chat] == tick) return // sudah diambil pada muat ulang ini
-        fetchedAtTick[chat] = tick
+    // Notifikasi masuk untuk chat ini: hasil tersimpan dianggap kedaluwarsa
+    fun invalidate(chat: String) {
+        lastFetchAt.remove(chat)
+    }
+
+    suspend fun fetchNew(context: Context, chat: String) {
+        val time = System.currentTimeMillis()
+        if (time - (lastFetchAt[chat] ?: 0L) < FETCH_TTL_MS) {
+            DebugLog.aksi("Pesan terbaru ($chat): dilewati, hasil terakhir kurang dari 30 detik")
+            return
+        }
+        lastFetchAt[chat] = time
         val newest = load(context, chat, 1).firstOrNull()?.time
         val request = if (newest == null) query(chat) else query(chat).whereGreaterThan("time", Timestamp(newest))
         request.getL("Beranda/pesan-terbaru ($chat)").addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
@@ -250,11 +260,10 @@ fun rememberMessages(
         local = ChatRepository.load(context, chat, limit)
         lastLoaded[chat] = local
     }
-    if (live) DisposableEffect(chat) {
-        val reg = ChatRepository.sync(context, chat, { pending = it }, onError)
-        onDispose { reg.remove() }
+    if (live) OnlyWhenStarted(chat) {
+        listOf(ChatRepository.sync(context, chat, { pending = it }, onError))
     } else LaunchedEffect(chat, HomeRefresh.tick) {
-        ChatRepository.fetchNew(context, chat, HomeRefresh.tick)
+        ChatRepository.fetchNew(context, chat)
     }
     val cleared = ChatPrefs.cleared(context, chat)
     return remember(local, pending, cleared) {
