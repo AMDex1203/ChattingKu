@@ -228,6 +228,16 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         else -> voiceLabel(m.text)
     }
     val (voice, record) = rememberVoiceRecorder(me, chatId)
+    var showEmoji by remember { mutableStateOf(false) }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val field = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // mengetuk kolom pesan menutup panel emoji dan memunculkan keyboard
+    LaunchedEffect(field) {
+        field.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.PressInteraction.Press) showEmoji = false
+        }
+    }
+    androidx.activity.compose.BackHandler(showEmoji) { showEmoji = false }
 
     fun send() {
         val body = text.trim()
@@ -303,6 +313,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 text = it.take(1000)
                                 typingChanged(text.isBlank())
                             }, Modifier.weight(1f),
+                            interactionSource = field,
+                            leadingIcon = {
+                                IconButton({
+                                    showEmoji = !showEmoji
+                                    if (showEmoji) keyboard?.hide() else keyboard?.show()
+                                }) { EmojiToggleIcon(showEmoji, muted) }
+                            },
                             placeholder = { Text("Tulis pesan") }, maxLines = 4,
                             shape = RoundedCornerShape(28.dp),
                             colors = TextFieldDefaults.colors(
@@ -319,6 +336,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             else Icon(Icons.AutoMirrored.Filled.Send, "Kirim", tint = Color.White)
                         }
                     }
+                    if (showEmoji && !voice.active) EmojiPanel(
+                        onPick = { text = (text + it).take(1000); typingChanged(text.isBlank()) },
+                        onDelete = { text = dropLastEmoji(text); typingChanged(text.isBlank()) }
+                    )
                 }
             }
         ) { pad ->
@@ -388,7 +409,7 @@ private fun Bubble(
 ) {
     var menu by remember { mutableStateOf(false) }
     // gaya WhatsApp: sudut 8dp, pesan pertama dalam satu rangkaian punya "ekor" di sudut atas
-    val corner = 12.dp
+    val corner = 18.dp
     val shape = RoundedCornerShape(
         topStart = if (!mine && first) 0.dp else corner, topEnd = if (mine && first) 0.dp else corner,
         bottomStart = corner, bottomEnd = corner
