@@ -706,40 +706,46 @@ private fun AddFriend(
 
     val requests = users.filter { it.id in requestIds }
     val context = LocalContext.current
-    val card = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-        .clip(RoundedCornerShape(20.dp)).background(Color.White)
-    LazyColumn(Modifier.fillMaxSize()) {
+    val brand = Color(0xFF0072FF)
+    val panel = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)
+    fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. pencarian: aksi utama halaman ini
         item {
-            Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp))
-                .background(gradient).padding(20.dp)) {
-                Text("Tambah teman", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(if (myUsername.isEmpty()) "Buat username di menu Profil agar teman bisa mencari Anda."
-                    else "Username Anda: @$myUsername", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp)
-                if (myUsername.isNotEmpty()) TextButton({
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "Tambahkan saya di ChattingKu: @$myUsername")
-                    context.startActivity(Intent.createChooser(send, "Bagikan username"))
-                }, contentPadding = PaddingValues(0.dp)) {
-                    Icon(Icons.Filled.Share, null, Modifier.size(16.dp), Color.White)
-                    Text("  Bagikan username", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp)).background(Color.White)
+                    .padding(start = 16.dp, end = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Search, null, tint = muted)
+                Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    if (input.isEmpty()) Text("Cari username teman", color = muted.copy(alpha = 0.8f), fontSize = 16.sp)
+                    androidx.compose.foundation.text.BasicTextField(
+                        input, { input = it.take(21) }, Modifier.fillMaxWidth(), singleLine = true,
+                        textStyle = LocalTextStyle.current.copy(fontSize = 16.sp, color = Color(0xFF1F2937)),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(brand),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() })
+                    )
                 }
+                Box(
+                    Modifier.height(44.dp).clip(CircleShape).background(gradient).clickable(onClick = ::search)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text("Cari", color = Color.White, fontWeight = FontWeight.SemiBold) }
             }
+            if (message.isNotEmpty()) Text(message, Modifier.padding(start = 20.dp, top = 8.dp), color = muted, fontSize = 13.sp)
         }
-        item {
-            Row(card.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(input, { input = it }, Modifier.weight(1f),
-                    placeholder = { Text("Cari username") }, prefix = { Text("@") },
-                    singleLine = true, shape = RoundedCornerShape(50))
-                Box(Modifier.padding(start = 10.dp).size(52.dp).clip(CircleShape).background(gradient)
-                    .clickable(onClick = ::search), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Search, "Cari", tint = Color.White)
-                }
-            }
-            if (message.isNotEmpty()) Text(message, Modifier.padding(24.dp, 4.dp), color = muted)
-        }
+        // hasil pencarian
         users.firstOrNull { it.id == foundId }?.let { u ->
             item {
-                Column(card) {
+                Column(panel) {
                     PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onDetail(u.id) }) {
                         when {
                             u.id in friendIds -> Text("Teman", color = muted)
@@ -751,14 +757,67 @@ private fun AddFriend(
                 }
             }
         }
+        // 2. username sendiri, untuk dibagikan
         item {
-            Text("Permintaan pertemanan (${requests.size})", Modifier.padding(20.dp, 12.dp),
-                fontWeight = FontWeight.Bold)
-            if (requests.isEmpty()) Text("Belum ada permintaan masuk.", Modifier.padding(horizontal = 20.dp), color = muted)
+            Row(panel.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(gradient), contentAlignment = Alignment.Center) {
+                    Text("@", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Username Anda", color = muted, fontSize = 12.sp)
+                    Text(
+                        if (myUsername.isEmpty()) "Belum dibuat" else "@$myUsername",
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (myUsername.isEmpty()) muted else Color(0xFF1F2937)
+                    )
+                }
+                if (myUsername.isNotEmpty()) {
+                    OutlinedButton({
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("username", "@$myUsername"))
+                        toast("Username disalin")
+                    }, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("Salin") }
+                    Spacer(Modifier.width(6.dp))
+                    IconButton({
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, "Tambahkan saya di ChattingKu: @$myUsername")
+                        context.startActivity(Intent.createChooser(send, "Bagikan username"))
+                    }) { Icon(Icons.Filled.Share, "Bagikan", tint = brand) }
+                }
+            }
+            if (myUsername.isEmpty()) Text(
+                "Buat username di menu Profil agar teman bisa mencari Anda.",
+                Modifier.padding(start = 20.dp, top = 6.dp), color = muted, fontSize = 12.sp
+            )
+        }
+        // 3. permintaan masuk
+        item {
+            Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Permintaan pertemanan", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (requests.isNotEmpty()) Text(
+                    "${requests.size}", Modifier.padding(start = 8.dp).clip(CircleShape).background(brand)
+                        .padding(horizontal = 9.dp, vertical = 1.dp),
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        if (requests.isEmpty()) item {
+            Column(panel.padding(vertical = 28.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(64.dp).clip(CircleShape).background(brand.copy(alpha = 0.1f)),
+                    contentAlignment = Alignment.Center
+                ) { NavIcon(1, brand, false, 32.dp) }
+                Text("Belum ada permintaan", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Permintaan pertemanan dari orang lain akan muncul di sini.",
+                    Modifier.padding(top = 4.dp), color = muted, fontSize = 13.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
         }
         items(requests, key = { it.id }) { u ->
-            Column(card.padding(bottom = 8.dp)) {
-                PersonCard(u, "Ingin berteman", { onDetail(u.id) }, { onDetail(u.id) })
+            Column(panel.padding(bottom = 12.dp)) {
+                PersonCard(u, "Ingin berteman dengan Anda", { onDetail(u.id) }, { onDetail(u.id) })
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                     OutlinedButton({ onReject(u.id) }, Modifier.weight(1f)) { Text("Tolak") }
                     Button({ onAccept(u.id) }, Modifier.weight(1f)) { Text("Terima") }
