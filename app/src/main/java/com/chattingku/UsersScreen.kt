@@ -89,6 +89,13 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     // isi terakhir dipakai dulu, agar Beranda tidak kosong saat kembali dari chat
     val cache = remember(me) { HomeCache.of(me) }
     var users by remember { mutableStateOf(cache.users) }
+    // waktu pesan terakhir tiap chat; dihitung ulang setiap ada pesan baru tersimpan
+    val homeContext = androidx.compose.ui.platform.LocalContext.current
+    var lastTimes by remember { mutableStateOf(cache.lastTimes) }
+    LaunchedEffect(ChatRepository.version) {
+        lastTimes = ChatRepository.lastTimes(homeContext)
+        cache.lastTimes = lastTimes
+    }
     var friendSince by remember { mutableStateOf(cache.friendSince) }
     var error by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -236,7 +243,14 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 Column(Modifier.fillMaxSize()) {
                     when (tab) {
                         0 -> PeopleList("Pesan", friends.filter(::matches)
-                            .sortedByDescending { ChatPrefs.pinned(context, chatOf(it.id)) }, "Belum ada chat. Tambah teman dulu.", {
+                            // yang disematkan tetap paling atas, sisanya urut dari pesan terbaru
+                            .sortedWith(
+                                compareByDescending<User> { ChatPrefs.pinned(context, chatOf(it.id)) }
+                                    .thenByDescending { u ->
+                                        val chat = chatOf(u.id)
+                                        lastTimes[chat]?.takeIf { it > ChatPrefs.cleared(context, chat) } ?: 0L
+                                    }
+                            ), "Belum ada chat. Tambah teman dulu.", {
                     Column {
                         UpdateRow()
                         Text("Pesan", Modifier.padding(16.dp, 8.dp), fontWeight = FontWeight.Bold)
@@ -361,12 +375,6 @@ fun PersonCard(
         ) {
             Box {
                 Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user, 50) }
-                // hijau saat online, abu-abu saat tidak online
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(14.dp).clip(CircleShape)
-                        .background(Color.White).padding(2.dp).clip(CircleShape)
-                        .background(if (online) Color(0xFF22C55E) else Color(0xFF9CA3AF))
-                )
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -854,6 +862,7 @@ private class HomeCache {
     var allLoadedAt = 0L
     var loadingAll = false
     var users = listOf<User>()
+    var lastTimes = mapOf<String, Long>()
     var friendSince = mapOf<String, Date?>()
     var requestIds = setOf<String>()
     var myUsername = ""

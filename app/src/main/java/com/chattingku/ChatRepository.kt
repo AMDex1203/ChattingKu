@@ -50,6 +50,13 @@ private class MessageStore(context: Context) : SQLiteOpenHelper(context, "chat.d
         "SELECT COUNT(*) FROM m WHERE chat = ? AND time > ?", arrayOf(chat, after.toString())
     ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
+    // waktu pesan terakhir tiap chat, untuk mengurutkan daftar chat
+    fun lastTimes(): Map<String, Long> = readableDatabase.rawQuery(
+        "SELECT chat, MAX(time) FROM m GROUP BY chat", null
+    ).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) }
+    }
+
     // waktu pesan tertua yang ada di database lokal
     fun oldest(chat: String, after: Long): Long? = readableDatabase.rawQuery(
         "SELECT MIN(time) FROM m WHERE chat = ? AND time > ?", arrayOf(chat, after.toString())
@@ -149,6 +156,9 @@ object ChatRepository {
             }
         }
     }
+
+    suspend fun lastTimes(context: Context): Map<String, Long> =
+        db(context).let { withContext(Dispatchers.IO) { it.lastTimes() } }
 
     suspend fun load(context: Context, chat: String, limit: Int) =
         db(context).let { withContext(Dispatchers.IO) { it.load(chat, limit) } }
