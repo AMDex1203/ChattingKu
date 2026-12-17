@@ -316,7 +316,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 typingChanged(text.isBlank())
                             },
                             Modifier.weight(1f).heightIn(min = 46.dp),
-                            textStyle = LocalTextStyle.current.copy(fontSize = 16.sp, color = Color(0xFF1F2937)),
+                            textStyle = LocalTextStyle.current.copy(fontSize = 16.sp, lineHeight = 22.sp, color = Color(0xFF1F2937)),
                             maxLines = 4, interactionSource = field,
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF0072FF)),
                             decorationBox = { inner ->
@@ -324,7 +324,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                     value = text, innerTextField = inner, enabled = true, singleLine = false,
                                     visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
                                     interactionSource = field,
-                                    placeholder = { Text("Tulis pesan", fontSize = 16.sp) },
+                                    placeholder = { Text("Tulis pesan", fontSize = 16.sp, lineHeight = 22.sp) },
                                     leadingIcon = {
                                         IconButton({
                                             showEmoji = !showEmoji
@@ -337,7 +337,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                         focusedIndicatorColor = Color.Transparent,
                                         unfocusedIndicatorColor = Color.Transparent
                                     ),
-                                    contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
+                                    contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
                                 )
                             }
                         )
@@ -366,8 +366,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     val day = format(msg.time, "d MMMM yyyy")
                     val older = messages.getOrNull(i + 1)
                     // pesan lain ikut bergeser halus, pesan baru memantul masuk
-                    Column((if (settled) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier).fillMaxWidth().popIn(msg, msg.senderId == me, pop)
-                        .swipeReply(msg.senderId == me, enabled = !msg.deleted) { replyTo = msg }) {
+                    Column((if (settled) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier).fillMaxWidth().popIn(msg, msg.senderId == me, pop)) {
                         if (older == null || format(older.time, "d MMMM yyyy") != day) {
                             Text(
                                 day, fontSize = 12.sp, color = muted,
@@ -375,6 +374,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                     .clip(RoundedCornerShape(8.dp)).background(Color.White).padding(10.dp, 4.dp)
                             )
                         }
+                        // hanya gelembungnya yang bergeser, tanggal tetap di tempat
+                        Box(Modifier.fillMaxWidth()
+                            .swipeReply(msg.senderId == me, enabled = !msg.deleted) { replyTo = msg }) {
                         Bubble(
                             msg, mine = msg.senderId == me, partner = partner,
                             first = older == null || older.senderId != msg.senderId || format(older.time, "d MMMM yyyy") != day,
@@ -390,6 +392,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             onReply = { replyTo = msg },
                             onDelete = { toDelete = msg }
                         )
+                        }
                     }
                 }
             }
