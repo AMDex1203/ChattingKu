@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -264,31 +265,39 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
+                val statusText = when {
+                    showTyping -> "sedang mengetik..."
+                    online -> "online"
+                    else -> lastOnlineText(live, now) ?: live.about.ifBlank { "Hai, saya pakai ChattingKu" }
+                }
+                val statusColor = when {
+                    showTyping -> Color(0xFF7DD3FC)
+                    online -> Color(0xFF4ADE80)
+                    else -> Color.White.copy(alpha = 0.7f)
+                }
+                // header persegi biasa (tanpa lengkungan), dengan bayangan tipis sebagai pemisah
                 Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-                        .background(blue).statusBarsPadding().padding(8.dp, 10.dp),
+                    Modifier.fillMaxWidth().shadow(4.dp)
+                        .background(headerBrush).statusBarsPadding()
+                        .padding(start = 4.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
                     }
-                    Avatar(live, 44)
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Avatar(live, 42)
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(partner.name, color = Color.White, fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             VerifiedBadge(partner.id, Color.White)
                         }
-                        Text(when {
-                                showTyping -> "sedang mengetik..."
-                                online -> "online"
-                                else -> lastOnlineText(live, now)
-                                    ?: live.about.ifBlank { "Hai, saya pakai ChattingKu" }
-                            },
-                            color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
+                        Text(statusText, color = statusColor, fontSize = 12.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    // fitur belum tersedia: tombol redup, ketukan hanya menampilkan info
+                    ComingSoonButton(CallIcon, "Telepon", Color.White)
+                    ComingSoonButton(VideoCallIcon, "Video call", Color.White)
                 }
             },
             bottomBar = {
@@ -331,13 +340,20 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                             if (showEmoji) keyboard?.hide() else keyboard?.show()
                                         }, Modifier.size(36.dp)) { EmojiToggleIcon(showEmoji, muted) }
                                     },
+                                    trailingIcon = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            ComingSoonButton(AttachFileIcon, "Kirim file", muted, 36.dp, 22.dp)
+                                            ComingSoonButton(ImageIcon, "Kirim gambar", muted, 36.dp, 22.dp)
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                    },
                                     shape = RoundedCornerShape(26.dp),
                                     colors = TextFieldDefaults.colors(
                                         focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
                                         focusedIndicatorColor = Color.Transparent,
                                         unfocusedIndicatorColor = Color.Transparent
                                     ),
-                                    contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+                                    contentPadding = PaddingValues(start = 6.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)
                                 )
                             }
                         )
