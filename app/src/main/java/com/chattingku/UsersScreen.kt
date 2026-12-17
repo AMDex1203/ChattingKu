@@ -884,15 +884,15 @@ private fun FooterBar(myself: User, pending: Int) {
                 if (selected) 1.08f else 1f, spring(Spring.DampingRatioMediumBouncy), label = "icon"
             )
             Column(
-                // tanpa ripple/sorotan abu-abu pada tab; penanda aktif hanya kapsul gradient
+                // tanpa ripple/sorotan abu-abu pada tab; penanda aktif hanya lingkaran gradient
                 Modifier.weight(1f).clickable(
                     interactionSource = remember { MutableInteractionSource() }, indication = null
                 ) { lastTab = i },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // tab aktif: kapsul gradient di belakang ikon
+                // tab aktif: lingkaran gradient di belakang ikon saja
                 Box(
-                    Modifier.width(52.dp).height(26.dp).clip(CircleShape).background(gradient, alpha = fill),
+                    Modifier.size(34.dp).clip(CircleShape).background(gradient, alpha = fill),
                     contentAlignment = Alignment.Center
                 ) {
                     BadgedBox(badge = { if (i == 1 && pending > 0) Badge { Text("$pending") } }) {

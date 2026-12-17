@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
@@ -76,8 +81,18 @@ fun App() {
 
     val me = uid
     val other = partner
+    // null = sedang diperiksa, true = belum punya username
+    var needsUsername by remember(me) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(me) {
+        if (me == null) return@LaunchedEffect
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(me).get()
+            .addOnSuccessListener { needsUsername = it.getString("username").isNullOrEmpty() }
+            .addOnFailureListener { needsUsername = false } // gagal memeriksa: jangan mengunci pengguna
+    }
     when {
         me == null -> AuthScreen()
+        needsUsername == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        needsUsername == true -> UsernameSetup(me) { needsUsername = false }
         other == null -> UsersScreen(me) { partner = it }
         else -> {
             BackHandler { partner = null }
