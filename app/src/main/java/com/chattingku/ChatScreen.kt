@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -291,7 +292,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                 }
             },
             bottomBar = {
-                Column(Modifier.navigationBarsPadding().imePadding().padding(10.dp)) {
+                Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
                     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                     replyTo?.let { m ->
                         Row(
@@ -308,28 +309,40 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         }
                     }
                     if (voice.active) RecordingBar(voice) else Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextField(
+                        // BasicTextField agar tinggi kolom bisa lebih ramping dari bawaan TextField
+                        BasicTextField(
                             text, {
                                 text = it.take(1000)
                                 typingChanged(text.isBlank())
-                            }, Modifier.weight(1f),
-                            interactionSource = field,
-                            leadingIcon = {
-                                IconButton({
-                                    showEmoji = !showEmoji
-                                    if (showEmoji) keyboard?.hide() else keyboard?.show()
-                                }) { EmojiToggleIcon(showEmoji, muted) }
                             },
-                            placeholder = { Text("Tulis pesan") }, maxLines = 4,
-                            shape = RoundedCornerShape(28.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            )
+                            Modifier.weight(1f).heightIn(min = 46.dp),
+                            textStyle = LocalTextStyle.current.copy(fontSize = 16.sp, color = Color(0xFF1F2937)),
+                            maxLines = 4, interactionSource = field,
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(blue),
+                            decorationBox = { inner ->
+                                TextFieldDefaults.DecorationBox(
+                                    value = text, innerTextField = inner, enabled = true, singleLine = false,
+                                    visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+                                    interactionSource = field,
+                                    placeholder = { Text("Tulis pesan", fontSize = 16.sp) },
+                                    leadingIcon = {
+                                        IconButton({
+                                            showEmoji = !showEmoji
+                                            if (showEmoji) keyboard?.hide() else keyboard?.show()
+                                        }, Modifier.size(36.dp)) { EmojiToggleIcon(showEmoji, muted) }
+                                    },
+                                    shape = RoundedCornerShape(26.dp),
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent
+                                    ),
+                                    contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp)
+                                )
+                            }
                         )
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(blue)
+                        Box(Modifier.size(47.dp).clip(CircleShape).background(blue)
                             .clickable { if (text.isBlank()) record() else send() },
                             contentAlignment = Alignment.Center) {
                             if (text.isBlank()) MicIcon(Color.White)

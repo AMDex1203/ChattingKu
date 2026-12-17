@@ -60,7 +60,7 @@ fun dropLastEmoji(text: String): String {
 @Composable
 fun EmojiPanel(onPick: (String) -> Unit, onDelete: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxWidth().height(290.dp).padding(top = 8.dp)
+    Column(Modifier.fillMaxWidth().height(261.dp).padding(top = 8.dp)
         .clip(RoundedCornerShape(20.dp)).background(Color.White)) {
         LazyVerticalGrid(GridCells.Adaptive(46.dp), Modifier.weight(1f).padding(horizontal = 6.dp)) {
             items(parsed[tab].second) {
