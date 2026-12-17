@@ -479,8 +479,9 @@ private fun Bubble(
                 }
                 val voice = !msg.deleted && isVoice(msg.text)
                 if (voice) {
-                    VoiceBubble(msg.text, mine, content, if (mine) null else partner)
-                    Box(Modifier.align(Alignment.End)) { MessageMeta(msg, mine, status, faded) }
+                    VoiceBubble(msg.text, mine, content, if (mine) null else partner) {
+                        MessageMeta(msg, mine, status, faded)
+                    }
                 } else {
                     // jam dan centang menempel di ujung baris terakhir, seperti WhatsApp
                     val body = if (msg.deleted) "Pesan telah dihapus" else msg.text

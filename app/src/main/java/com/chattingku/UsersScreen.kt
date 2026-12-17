@@ -52,6 +52,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -864,9 +866,19 @@ private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
     )
 }
 
+// Jarak ikon ke teks pada menu bawah; perbesar angkanya bila ingin lebih rapat lagi
+private val LABEL_PULL_UP = 5.dp
+
+// Menarik komponen ke atas dan ikut memendekkan tingginya, sehingga kapsul menyusut dan tidak menyisakan ruang kosong
+private fun Modifier.pullUp(amount: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val pull = amount.roundToPx()
+    layout(placeable.width, (placeable.height - pull).coerceAtLeast(0)) { placeable.place(0, -pull) }
+}
+
 @Composable
 private fun FooterBar(myself: User, pending: Int) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(percent = 50) // sisi kiri dan kanan setengah lingkaran penuh
     // bagian luar kapsul transparan; kapsulnya sendiri agak tembus pandang
     // tepat di atas garis gestur sistem, tidak menimpanya
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -902,7 +914,7 @@ private fun FooterBar(myself: User, pending: Int) {
                     }
                 }
                 Text(
-                    label, Modifier.padding(top = 2.dp),
+                    label, Modifier.pullUp(LABEL_PULL_UP),
                     color = if (selected) Color(0xFF0072FF) else muted, fontSize = 10.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1
                 )

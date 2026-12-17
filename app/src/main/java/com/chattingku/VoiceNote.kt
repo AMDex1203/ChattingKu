@@ -91,15 +91,27 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
         samples += runCatching { recorder?.maxAmplitude }.getOrNull() ?: 0
     }
 
-    // 36 batang, nilai 0-9, dipakai untuk gambar gelombang
+    // 36 batang, nilai 1-9, dipakai untuk gambar gelombang.
+    // Batang paling keras selalu bernilai 9 dan sisanya relatif terhadapnya, jadi gelombang tetap bervariasi.
     private fun levels(): String {
-        if (samples.isEmpty()) return ""
-        return (0 until 36).joinToString("") { i ->
-            val from = i * samples.size / 36
-            val to = maxOf(from + 1, (i + 1) * samples.size / 36).coerceAtMost(samples.size)
-            val peak = samples.subList(from.coerceAtMost(samples.size - 1), to).maxOrNull() ?: 0
-            (Math.sqrt(peak / 32767.0) * 9).toInt().coerceIn(0, 9).toString()
+        val n = samples.size
+        if (n == 0) return ""
+        val values = (0 until 36).map { i ->
+            if (n >= 36) {
+                // rata-rata sampel dalam satu batang (lebih halus daripada puncaknya saja)
+                val from = i * n / 36
+                val to = maxOf(from + 1, (i + 1) * n / 36).coerceAtMost(n)
+                samples.subList(from, to).average()
+            } else {
+                // sampel sedikit: interpolasi agar batang tidak berundak sama tinggi
+                val pos = if (n == 1) 0.0 else i * (n - 1) / 35.0
+                val lo = pos.toInt().coerceAtMost(n - 1)
+                val hi = (lo + 1).coerceAtMost(n - 1)
+                samples[lo] * (1 - (pos - lo)) + samples[hi] * (pos - lo)
+            }
         }
+        val top = (values.maxOrNull() ?: 0.0).coerceAtLeast(1.0)
+        return values.joinToString("") { Math.pow(it / top, 0.8).times(9).toInt().coerceIn(1, 9).toString() }
     }
     private val file get() = File(voiceFolder(context, true), "recording.m4a")
 
@@ -305,7 +317,7 @@ private val ownPhotos = mutableMapOf<String, User>()
 
 // Tampilan seperti WhatsApp: foto + ikon mikrofon, tombol putar, gelombang yang bisa digeser, durasi
 @Composable
-fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?) {
+fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?, meta: @Composable () -> Unit = {}) {
     val voice = parseVoice(text) ?: return
     val url = voice.url
     val context = LocalContext.current
@@ -348,10 +360,13 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?) {
         }
     }
     val bars = remember(voice.levels, url) {
-        List(36) { i ->
+        val raw = List(36) { i ->
             voice.levels.getOrNull(i)?.digitToIntOrNull()
                 ?: (Math.abs((url.hashCode() * (i + 7) * 31) ushr 3) % 8 + 1)
         }
+        // pesan lama pun ditarik agar batang terkeras memenuhi tinggi gelombang
+        val top = (raw.maxOrNull() ?: 9).coerceAtLeast(1)
+        raw.map { it.coerceAtLeast(1) * 9f / top }
     }
     val progress = if (playing) VoicePlayer.progress else 0f
     fun toggle() {
@@ -360,32 +375,38 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?) {
 
     Row(Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
         // foto pengirim; saat memutar berganti tombol kecepatan
-        Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             if (playing) Box(
-                Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
+                Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
                     .clickable { VoicePlayer.nextSpeed() },
                 contentAlignment = Alignment.Center
             ) {
                 Text(if (VoicePlayer.speed == 1f) "1x" else "${VoicePlayer.speed}x", color = color,
                     fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             } else {
-                Avatar(sender, 44)
+                Avatar(sender, 42)
                 Box(
-                    Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFF0072FF)),
+                    Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(Color(0xFF0072FF)),
                     contentAlignment = Alignment.Center
-                ) { MicIcon(Color.White, 12.dp) }
+                ) { MicIcon(Color.White, 11.dp) }
             }
         }
-        Box(Modifier.size(34.dp).clickable { toggle() }, contentAlignment = Alignment.Center) {
-            if (playing) Canvas(Modifier.size(16.dp)) {
+        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+        // tombol putar/jeda di dalam lingkaran lembut, warnanya mengikuti gelembung
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).clickable { toggle() },
+            contentAlignment = Alignment.Center
+        ) {
+            if (playing) Canvas(Modifier.size(14.dp)) {
                 val w = size.width
                 drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
                 drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
-            } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(32.dp), color)
+            } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(28.dp), color)
         }
+        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Canvas(
-                Modifier.fillMaxWidth().height(30.dp)
+                Modifier.fillMaxWidth().height(28.dp)
                     .pointerInput(ready?.path) {
                         detectTapGestures { if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(it.x / size.width) }
                     }
@@ -409,10 +430,17 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?) {
                 }
                 if (playing) drawCircle(color, 5.dp.toPx(), Offset(progress * size.width, cy))
             }
-            Text(
-                if (ready == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
-                color = color.copy(alpha = 0.8f), fontSize = 11.sp
-            )
+            // durasi di kiri, jam dan centang di kanan: satu baris, tidak lagi memakai baris sendiri
+            Row(
+                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+            ) {
+                Text(
+                    if (ready == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
+                    color = color.copy(alpha = 0.8f), fontSize = 11.sp
+                )
+                meta()
+            }
         }
     }
 }
