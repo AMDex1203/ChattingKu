@@ -318,7 +318,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             Modifier.weight(1f).heightIn(min = 46.dp),
                             textStyle = LocalTextStyle.current.copy(fontSize = 16.sp, color = Color(0xFF1F2937)),
                             maxLines = 4, interactionSource = field,
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(blue),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF0072FF)),
                             decorationBox = { inner ->
                                 TextFieldDefaults.DecorationBox(
                                     value = text, innerTextField = inner, enabled = true, singleLine = false,
