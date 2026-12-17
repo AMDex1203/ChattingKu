@@ -515,7 +515,7 @@ private fun Profile(user: User, username: String) {
     var status by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf(false) }
+    var subscription by remember { mutableStateOf(false) }
     val doc = FirebaseFirestore.getInstance().collection("users").document(user.id)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -593,10 +593,9 @@ private fun Profile(user: User, username: String) {
         }
         Spacer(Modifier.height(16.dp))
         MenuRow(Icons.Filled.Person, "Akun", "Ubah nama dan About") { editing = true }
-        MenuRow(Icons.Filled.Search, "Username",
-            if (username.isEmpty()) "Buat username agar mudah dicari" else "@$username") { naming = true }
         MenuRow(Icons.Filled.Lock, "Privasi", "Siapa yang bisa melihat data Anda") { privacy = true }
         MenuRow(Icons.Filled.Notifications, "Notifikasi", "Suara dan izin notifikasi") { notificationSettings() }
+        MenuRow(Icons.Filled.Star, "Subscription", "Buka fitur ChattingKu yang lebih lengkap") { subscription = true }
         MenuRow(Icons.Filled.Share, "Undang teman", "Bagikan link unduhan ChattingKu") { share() }
         MenuRow(Icons.Filled.Info, "Tentang aplikasi", "ChattingKu versi ${BuildConfig.VERSION_NAME}") {}
         MenuRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini") {
@@ -627,7 +626,12 @@ private fun Profile(user: User, username: String) {
             dismissButton = { TextButton({ editing = false }) { Text("Batal") } }
         )
     }
-    if (naming) UsernameDialog(user.id, username) { naming = false }
+    if (subscription) AlertDialog(
+        onDismissRequest = { subscription = false },
+        title = { Text("Subscription") },
+        text = { Text("Paket berlangganan untuk fitur ChattingKu yang lebih lengkap akan segera hadir.") },
+        confirmButton = { TextButton({ subscription = false }) { Text("Mengerti") } }
+    )
     if (privacy) AlertDialog(
         onDismissRequest = { privacy = false },
         title = { Text("Privasi") },
@@ -827,43 +831,6 @@ private fun AddFriend(
             }
         }
     }
-}
-
-@Composable
-private fun UsernameDialog(me: String, current: String, onClose: () -> Unit) {
-    var name by remember { mutableStateOf(current) }
-    var error by remember { mutableStateOf("") }
-    var saving by remember { mutableStateOf(false) }
-
-    fun save() {
-        if (name == current) return onClose()
-        saving = true
-        val db = FirebaseFirestore.getInstance()
-        val batch = db.batch()
-            .set(db.collection("usernames").document(name), mapOf("uid" to me))
-            .set(db.collection("users").document(me), mapOf("username" to name), SetOptions.merge())
-        if (current.isNotEmpty()) batch.delete(db.collection("usernames").document(current))
-        batch.commitL("Profil/ganti-username", 2, if (current.isNotEmpty()) 1 else 0)
-            .addOnSuccessListener { onClose() }
-            .addOnFailureListener {
-                saving = false
-                error = "Username sudah dipakai atau gagal disimpan"
-            }
-    }
-
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Username") },
-        text = {
-            OutlinedTextField(
-                name, { name = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '.' }.take(20) },
-                prefix = { Text("@") }, singleLine = true, isError = error.isNotEmpty(),
-                supportingText = { Text(error.ifEmpty { "3–20 karakter: huruf, angka, _ atau ." }) }
-            )
-        },
-        confirmButton = { Button(::save, enabled = name.length >= 3 && !saving) { Text("Simpan") } },
-        dismissButton = { TextButton(onClose) { Text("Batal") } }
-    )
 }
 
 // Jarak ikon ke teks pada menu bawah; perbesar angkanya bila ingin lebih rapat lagi

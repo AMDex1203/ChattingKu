@@ -61,8 +61,10 @@ data class Message(
 
 private val blue = Brush.linearGradient(listOf(Color(0xFF00A8FF), Color(0xFF0072FF), Color(0xFF6A5BFF)))
 private val muted = Color(0xFF6B7280)
-// Header memakai biru tua agar tidak menyatu dengan gelembung pesan yang biru terang
-private val headerBrush = Brush.horizontalGradient(listOf(Color(0xFF0F1B3D), Color(0xFF1B2A5E)))
+// Header chat memakai gradient yang sama dengan header Beranda
+private val headerBrush = Brush.linearGradient(
+    listOf(Color(0xFF00B4FF), Color(0xFF0072FF), Color(0xFF6A5BFF))
+)
 
 private fun format(date: Date, pattern: String) =
     SimpleDateFormat(pattern, Locale("id", "ID")).format(date)
