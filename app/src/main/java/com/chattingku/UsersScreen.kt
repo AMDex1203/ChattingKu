@@ -199,6 +199,11 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
         users2.document(me).collection("requests").document(id).deleteL("Pertemanan/tolak").addOnFailureListener(::fail)
     }
 
+    // saat panel teman meluncur dari kanan, layar utama ikut bergeser sedikit ke kiri
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        translationX = -FriendPanel.progress * size.width * 0.22f
+        alpha = 1f - 0.15f * FriendPanel.progress
+    }) {
     Scaffold(
         modifier = Modifier.wallpaper(),
         containerColor = Color.Transparent,
@@ -310,6 +315,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 else sendRequest(u.id)
             })
         }
+    }
     }
 }
 

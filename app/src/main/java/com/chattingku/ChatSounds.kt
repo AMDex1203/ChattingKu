@@ -9,7 +9,7 @@ enum class ChatSound { SEND, INCOMING, TYPING }
 // Efek suara di dalam private chat (file ada di res/raw)
 object ChatSounds {
     // 0.5 = setengah dari volume asli file
-    private const val VOLUME = 0.25f
+    private const val VOLUME = 0.15f
     private var pool: SoundPool? = null
     private val ids = mutableMapOf<ChatSound, Int>()
     private val ready = mutableSetOf<Int>()

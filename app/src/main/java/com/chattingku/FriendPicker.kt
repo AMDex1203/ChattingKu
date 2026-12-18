@@ -3,16 +3,16 @@ package com.chattingku
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -29,13 +29,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+
+// dibaca layar utama agar ikut bergeser saat panel teman dibuka
+object FriendPanel {
+    var progress by mutableFloatStateOf(0f)
+}
 
 private val brandBrush = Brush.linearGradient(listOf(Color(0xFF00B4FF), Color(0xFF0072FF), Color(0xFF6A5BFF)))
 
@@ -70,6 +73,10 @@ fun BoxScope.FriendButton(friends: List<User>, onChat: (User) -> Unit, onDetail:
             enter = slideInHorizontally(tween(300)) { it },
             exit = slideOutHorizontally(tween(260)) { it }
         ) {
+            // posisi halaman (0 = di luar layar, 1 = penuh) dibagikan ke layar utama
+            val shown by transition.animateFloat(label = "panel") { if (it == EnterExitState.Visible) 1f else 0f }
+            SideEffect { FriendPanel.progress = shown }
+            DisposableEffect(Unit) { onDispose { FriendPanel.progress = 0f } }
             FriendPage(
                 friends, top, bottom,
                 onBack = { slide.targetState = false },
@@ -87,8 +94,6 @@ private fun FriendPage(
 ) {
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    // item yang sudah beranimasi tidak diulang saat di-scroll
-    val played = remember { mutableSetOf<String>() }
     BackHandler { if (searching) { searching = false; query = "" } else onBack() }
     val list = friends.sortedBy { it.name.lowercase() }
         .filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
@@ -127,31 +132,9 @@ private fun FriendPage(
             Modifier.padding(24.dp), color = Color(0xFF6B7280)
         )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 12.dp)) {
-            itemsIndexed(list, key = { _, u -> u.id }) { index, u ->
-                Box(Modifier.cascade(u.id, index, played)) {
-                    PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onChat(u) })
-                }
+            items(list, key = { it.id }) { u ->
+                PersonCard(u, u.about.ifBlank { DEFAULT_ABOUT }, { onDetail(u.id) }, { onChat(u) })
             }
         }
-    }
-}
-
-// Muncul berurutan dari atas ke bawah: geser dari kanan sambil memudar, tiap item sedikit lebih lambat
-@Composable
-private fun Modifier.cascade(id: String, index: Int, played: MutableSet<String>): Modifier {
-    val fresh = remember(id) { id !in played }
-    val progress = remember(id) { Animatable(if (fresh) 0f else 1f) }
-    LaunchedEffect(id) {
-        if (!fresh) return@LaunchedEffect
-        played += id
-        // menunggu halaman selesai meluncur, lalu item masuk bergiliran
-        delay(260L + minOf(index, 12) * 55L)
-        progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f))
-    }
-    return graphicsLayer {
-        val p = progress.value
-        alpha = p.coerceIn(0f, 1f)
-        translationX = (1f - p) * 72.dp.toPx()
-        translationY = (1f - p) * 10.dp.toPx()
     }
 }
