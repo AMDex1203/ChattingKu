@@ -63,6 +63,7 @@ fun sendPush(chatId: String, messageId: String) {
     FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.addOnSuccessListener { result ->
         thread {
             runCatching {
+                val t0 = System.currentTimeMillis()
                 val conn = URL(PUSH_URL).openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.connectTimeout = 10000
@@ -73,6 +74,7 @@ fun sendPush(chatId: String, messageId: String) {
                 val body = JSONObject().put("chatId", chatId).put("messageId", messageId)
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
                 val code = conn.responseCode
+                DebugLog.http("Push/kirim-notifikasi", "POST", PUSH_URL, code, System.currentTimeMillis() - t0, body.toString().length.toLong())
                 if (code !in 200..299) {
                     val detail = conn.errorStream?.bufferedReader()?.readText() ?: ""
                     val reason = runCatching { JSONObject(detail).getJSONObject("error").getString("message") }
@@ -93,7 +95,7 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         DebugLog.init(applicationContext)
-        DebugLog.aksi("Notifikasi masuk (push)")
+        DebugLog.banner("PUSH NOTIFICATION DITERIMA")
         // chat pengirim wajib diambil ulang, chat lain tetap memakai hasil tersimpan
         FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
             message.data["sender"]?.let { ChatRepository.invalidate(listOf(uid, it).sorted().joinToString("_")) }

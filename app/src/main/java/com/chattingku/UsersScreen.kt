@@ -106,6 +106,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var requestIds by remember { mutableStateOf(cache.requestIds) }
     var myUsername by remember { mutableStateOf(cache.myUsername) }
+    DebugPanel(tabs[lastTab].uppercase(), "tab ke-${lastTab + 1}")
     var query by remember(lastTab) { mutableStateOf("") }
     var searching by remember(lastTab) { mutableStateOf(false) }
 

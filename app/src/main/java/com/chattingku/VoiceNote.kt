@@ -184,6 +184,7 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
 private fun uploadVoice(file: File): String {
     val user = FirebaseAuth.getInstance().currentUser ?: error("Belum masuk")
     val token = Tasks.await(user.getIdToken(false)).token
+    val t0 = System.currentTimeMillis()
     val conn = URL("$PUSH_URL/media").openConnection() as HttpURLConnection
     conn.requestMethod = "POST"
     conn.doOutput = true
@@ -191,7 +192,9 @@ private fun uploadVoice(file: File): String {
     conn.setRequestProperty("Authorization", "Bearer $token")
     conn.setRequestProperty("Content-Type", "audio/mp4")
     conn.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
-    check(conn.responseCode == 200) { "Upload ${conn.responseCode}" }
+    val code = conn.responseCode
+    DebugLog.http("PM/unggah-voice-note", "POST", "$PUSH_URL/media", code, System.currentTimeMillis() - t0, file.length())
+    check(code == 200) { "Upload $code" }
     return JSONObject(conn.inputStream.bufferedReader().readText()).getString("url")
 }
 
@@ -343,10 +346,16 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?, meta:
         withContext(Dispatchers.IO) {
             runCatching {
                 val target = File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a")
+                val t0 = System.currentTimeMillis()
                 val conn = URL(url).openConnection() as HttpURLConnection
-                if (conn.responseCode == 404) error("Pesan suara kedaluwarsa")
+                val code = conn.responseCode
+                if (code == 404) {
+                    DebugLog.http("PM/unduh-voice-note", "GET", url, code, System.currentTimeMillis() - t0)
+                    error("Pesan suara kedaluwarsa")
+                }
                 val part = File(target.path + ".part")
                 conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+                DebugLog.http("PM/unduh-voice-note", "GET", url, code, System.currentTimeMillis() - t0, part.length())
                 part.renameTo(target)
                 target
             }

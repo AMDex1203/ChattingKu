@@ -247,7 +247,9 @@ internal fun downloadStatus(context: Context, url: String): File {
     if (!target.exists()) {
         // file sementara unik agar kartu dan penampil tidak saling menimpa
         val part = File.createTempFile("status_", ".part", folder)
+        val t0 = System.currentTimeMillis()
         URL(url).openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        DebugLog.http("Status/unduh-media", "GET", url, 200, System.currentTimeMillis() - t0, part.length())
         part.renameTo(target)
     }
     return target
@@ -294,6 +296,7 @@ private fun upload(context: Context, uri: Uri, video: Boolean): String {
         ByteArrayOutputStream().also { resized.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
     }
     if (bytes.size > MAX_BYTES) error("File terlalu besar (maks. 20 MB)")
+    val t0 = System.currentTimeMillis()
     val conn = URL("$PUSH_URL/media").openConnection() as HttpURLConnection
     conn.requestMethod = "POST"
     conn.doOutput = true
@@ -301,16 +304,19 @@ private fun upload(context: Context, uri: Uri, video: Boolean): String {
     conn.setRequestProperty("Authorization", "Bearer ${idToken()}")
     conn.setRequestProperty("Content-Type", type)
     conn.outputStream.use { it.write(bytes) }
-    if (conn.responseCode != 200) error("Upload gagal (${conn.responseCode})")
+    val code = conn.responseCode
+    DebugLog.http("Status/unggah-media", "POST", "$PUSH_URL/media", code, System.currentTimeMillis() - t0, bytes.size.toLong())
+    if (code != 200) error("Upload gagal ($code)")
     val url = JSONObject(conn.inputStream.bufferedReader().readText()).getString("url")
     conn.disconnect()
     return url
 }
 
 private fun deleteMedia(url: String) {
+    val t0 = System.currentTimeMillis()
     val conn = URL(url).openConnection() as HttpURLConnection
     conn.requestMethod = "DELETE"
     conn.setRequestProperty("Authorization", "Bearer ${idToken()}")
-    conn.responseCode
+    DebugLog.http("Status/hapus-media", "DELETE", url, conn.responseCode, System.currentTimeMillis() - t0)
     conn.disconnect()
 }

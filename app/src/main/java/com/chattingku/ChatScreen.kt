@@ -151,10 +151,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     }
 
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    DebugPanel("PRIVATE MESSAGE", "dengan ${partner.name} | chat $chatId")
     DisposableEffect(chatId) {
-        DebugLog.aksi("Buka PM dengan ${partner.name} (chat $chatId)")
         onDispose {
-            DebugLog.aksi("Tutup PM dengan ${partner.name}")
             ChatBackup.backupSoon(appContext, 3_000) // simpan ke file .bak setelah PM ditutup
         }
     }

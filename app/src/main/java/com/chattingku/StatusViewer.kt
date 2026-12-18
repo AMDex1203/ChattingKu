@@ -67,6 +67,7 @@ internal fun StatusViewer(
     var player by remember { mutableStateOf<VideoView?>(null) }
     var viewers by remember { mutableStateOf(listOf<String>()) }
     val paused = menu || panel.isNotEmpty()
+    DebugPanel("STATUS VIEWER", "status milik ${user.name} | mine=$mine")
     val stopped by rememberUpdatedState(paused)
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 

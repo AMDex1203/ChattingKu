@@ -37,6 +37,12 @@ fun AuthScreen() {
     var loading by remember { mutableStateOf(false) }
 
     fun submit() {
+        AccessGate.notice = ""
+        // mode debug: akun baru pasti belum bercentang biru, jadi pendaftaran ditutup
+        if (register && AccessGate.required) {
+            error = AccessGate.DENIED
+            return
+        }
         if (email.isBlank() || password.length < 6 || (register && name.isBlank())) {
             error = "Lengkapi data (password minimal 6 karakter)"
             return
@@ -126,7 +132,8 @@ fun AuthScreen() {
                                     Text(if (showPassword) "Tutup" else "Lihat")
                                 }
                             })
-                        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+                        val shown = error.ifEmpty { AccessGate.notice }
+                        if (shown.isNotEmpty()) Text(shown, color = MaterialTheme.colorScheme.error)
                         Box(
                             full.height(52.dp).clip(round)
                                 .background(Brush.horizontalGradient(blue))

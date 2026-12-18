@@ -131,10 +131,12 @@ private data class Update(val version: Int, val url: String, val notes: String)
 
 private suspend fun findUpdate(): Update? = withContext(Dispatchers.IO) {
     runCatching {
-        val conn = URL("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest")
-            .openConnection() as HttpURLConnection
+        val t0 = System.currentTimeMillis()
+        val apiUrl = "https://api.github.com/repos/${BuildConfig.REPO}/releases/latest"
+        val conn = URL(apiUrl).openConnection() as HttpURLConnection
         conn.connectTimeout = 10000
         conn.readTimeout = 10000
+        DebugLog.http("Update/cek-versi", "GET", apiUrl, conn.responseCode, System.currentTimeMillis() - t0)
         val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         val version = json.getString("tag_name").removePrefix("v").toInt()
         val url = json.getJSONArray("assets").getJSONObject(0).getString("browser_download_url")

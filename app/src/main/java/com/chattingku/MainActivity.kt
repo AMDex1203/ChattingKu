@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 
 data class User(val id: String, val name: String, val about: String = "",
@@ -27,13 +28,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         NotifyService.appVisible = true
-        DebugLog.aksi("Aplikasi tampil di layar")
+        DebugLog.banner("APP FOREGROUND (tampil di layar)")
         HomeRefresh.now()
     }
 
     override fun onStop() {
         NotifyService.appVisible = false
-        DebugLog.aksi("Aplikasi ke latar")
+        DebugLog.banner("APP BACKGROUND (ke latar)")
         DebugLog.summary("aplikasi ke latar")
         ChatBackup.backup(this)
         super.onStop()
@@ -74,23 +75,53 @@ fun App() {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    uid?.let {
-        Presence(it)
-        MessageNotifier(it)
-    }
-
     val me = uid
     val other = partner
+
+    // Mode debug: hanya akun bercentang biru yang boleh masuk. Build biasa langsung lolos.
+    var access by remember(me) { mutableStateOf<Boolean?>(if (AccessGate.required) null else true) }
+    var accessTry by remember(me) { mutableStateOf(0) }
+    var accessFailed by remember(me) { mutableStateOf(false) }
+    LaunchedEffect(me, accessTry) {
+        if (me == null || !AccessGate.required) return@LaunchedEffect
+        accessFailed = false
+        AccessGate.check(me) { ok ->
+            when (ok) {
+                true -> { AccessGate.notice = ""; access = true }
+                false -> AccessGate.deny()
+                null -> accessFailed = true
+            }
+        }
+    }
+
+    uid?.let {
+        if (access == true) {
+            Presence(it)
+            MessageNotifier(it)
+        }
+    }
     // null = sedang diperiksa, true = belum punya username
     var needsUsername by remember(me) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(me) {
-        if (me == null) return@LaunchedEffect
+    LaunchedEffect(me, access) {
+        if (me == null || access != true) return@LaunchedEffect
         com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(me).get()
             .addOnSuccessListener { needsUsername = it.getString("username").isNullOrEmpty() }
             .addOnFailureListener { needsUsername = false } // gagal memeriksa: jangan mengunci pengguna
     }
     when {
         me == null -> AuthScreen()
+        access != true -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (accessFailed) androidx.compose.foundation.layout.Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+            ) {
+                androidx.compose.material3.Text(AccessGate.UNREACHABLE)
+                androidx.compose.material3.Button({ accessTry++ }) { androidx.compose.material3.Text("Coba lagi") }
+                androidx.compose.material3.TextButton({ AccessGate.deny("Keluar dari akun.") }) {
+                    androidx.compose.material3.Text("Keluar")
+                }
+            } else CircularProgressIndicator()
+        }
         needsUsername == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         needsUsername == true -> UsernameSetup(me) { needsUsername = false }
         other == null -> UsersScreen(me) { partner = it }
