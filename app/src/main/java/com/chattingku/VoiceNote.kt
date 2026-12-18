@@ -172,7 +172,10 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
                 "senderId" to me, "text" to "$VN$seconds|$url#${levels()}", "time" to FieldValue.serverTimestamp(),
                 "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
             ), "PM/kirim-voice-note").addOnSuccessListener { sendPush(chatId, message.id) }
-        }.onSuccess { active = false }
+        }.onSuccess {
+            active = false
+            ChatSounds.play(context, ChatSound.SEND)
+        }
             .onFailure { error = "Gagal mengirim, coba lagi" }
         busy = false
     }

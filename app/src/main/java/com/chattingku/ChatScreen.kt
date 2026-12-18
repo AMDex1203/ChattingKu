@@ -97,6 +97,8 @@ private fun Wallpaper() {
 @Composable
 fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val chatId = listOf(me, partner.id).sorted().joinToString("_")
+    val soundContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { ChatSounds.load(soundContext) }
     val ref = remember(chatId) {
         FirebaseFirestore.getInstance().collection("chats").document(chatId).collection("messages")
     }
@@ -209,6 +211,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         kotlinx.coroutines.delay(1200)
         settled = true
     }
+    // pesan masuk dari teman: bunyi setelah chat selesai dimuat, riwayat lama tidak berbunyi
+    val newest = messages.firstOrNull()
+    LaunchedEffect(newest?.id) {
+        if (settled && newest != null && newest.senderId != me) ChatSounds.play(soundContext, ChatSound.INCOMING)
+    }
+    // gelembung "mengetik" muncul
+    LaunchedEffect(showTyping) { if (showTyping) ChatSounds.play(soundContext, ChatSound.TYPING) }
     LaunchedEffect(messages.firstOrNull()?.id) {
         if (settled) list.animateScrollToItem(0) else list.scrollToItem(0)
     }
@@ -259,6 +268,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             .addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
         replyTo = null
+        ChatSounds.play(soundContext, ChatSound.SEND)
         // pesan terkirim: teman otomatis berhenti melihat "mengetik"; timer di-reset tanpa menulis
         typingActive = false
         lastTypingWrite = 0L
