@@ -378,7 +378,8 @@ object DebugLog {
         val same = active.values.count { it.tag == tag }
         val dup = active.values.count { it.tag == tag && it.path == path }
         if (dup > 1) warn("LISTENER GANDA", "$tag $path: $dup listener aktif bersamaan untuk target yang sama")
-        if (same == 5 || same == 10 || same == 20) warn("BANYAK LISTENER", "$tag: $same listener sejenis aktif bersamaan")
+        // listener per baris (mis. status-baca-teman) wajar sebanyak chat yang aktif; baru mencurigakan bila sangat banyak
+        if (same == 15 || same == 30 || same == 60) warn("BANYAK LISTENER", "$tag: $same listener sejenis aktif bersamaan")
         if (!NotifyService.appVisible) warn("AKSES LATAR", "listener $tag dipasang saat aplikasi di latar")
         return id
     }

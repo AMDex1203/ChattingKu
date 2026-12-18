@@ -106,7 +106,10 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var requestIds by remember { mutableStateOf(cache.requestIds) }
     var myUsername by remember { mutableStateOf(cache.myUsername) }
-    DebugPanel(tabs[lastTab].uppercase(), "tab ke-${lastTab + 1}")
+    // Pemilik listener Beranda adalah UsersScreen secara utuh, bukan satu tab. Panel dibuka sekali
+    // selama UsersScreen tampil, dan pindah tab hanya dicatat sebagai aksi.
+    DebugPanel("BERANDA", "layar utama (tab Beranda, Tambah, Status, Profil)")
+    LaunchedEffect(lastTab) { DebugLog.aksi("Pindah tab ke ${tabs[lastTab]}") }
     var query by remember(lastTab) { mutableStateOf("") }
     var searching by remember(lastTab) { mutableStateOf(false) }
 
