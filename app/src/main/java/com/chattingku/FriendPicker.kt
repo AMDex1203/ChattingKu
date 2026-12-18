@@ -1,13 +1,10 @@
 package com.chattingku
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,16 +26,24 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 
-// dibaca layar utama agar ikut bergeser saat panel teman dibuka
+// Posisi panel teman (0 = tertutup, 1 = terbuka penuh), dibaca layar utama agar ikut bergeser.
+// Layar utama membaca nilai animasi yang sama dengan panel, jadi keduanya selalu seirama.
 object FriendPanel {
-    var progress by mutableFloatStateOf(0f)
+    var source by mutableStateOf<Animatable<Float, AnimationVector1D>?>(null)
+    val progress: Float get() = source?.value ?: 0f
 }
+
+// Kurva gerak perpindahan layar ala Android/WhatsApp: cepat di awal lalu melambat halus
+private val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val exitEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
 private val brandBrush = Brush.linearGradient(listOf(Color(0xFF00B4FF), Color(0xFF0072FF), Color(0xFF6A5BFF)))
 
@@ -46,10 +51,26 @@ private val brandBrush = Brush.linearGradient(listOf(Color(0xFF00B4FF), Color(0x
 @Composable
 fun BoxScope.FriendButton(friends: List<User>, onChat: (User) -> Unit, onDetail: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val slide = remember { MutableTransitionState(false) }
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     // diukur di jendela utama, karena di dalam dialog nilainya bisa nol
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    // layar utama membaca posisi panel dari animasi ini
+    DisposableEffect(progress) {
+        FriendPanel.source = progress
+        onDispose { FriendPanel.source = null }
+    }
+    // panel sudah tertutup (atau pindah ke chat): posisi dikembalikan ke awal
+    LaunchedEffect(open) { if (!open) progress.snapTo(0f) }
+
+    fun close() {
+        scope.launch {
+            progress.animateTo(0f, tween(300, easing = exitEasing))
+            open = false
+        }
+    }
 
     Box(
         Modifier.align(Alignment.BottomEnd).padding(20.dp).shadow(8.dp, CircleShape).size(58.dp)
@@ -57,29 +78,20 @@ fun BoxScope.FriendButton(friends: List<User>, onChat: (User) -> Unit, onDetail:
         contentAlignment = Alignment.Center
     ) { Icon(Icons.Filled.Person, "Daftar teman", Modifier.size(28.dp), Color.White) }
 
-    LaunchedEffect(open) { if (open) slide.targetState = true }
-    // setelah animasi keluar selesai, dialog ditutup
-    LaunchedEffect(slide.currentState, slide.isIdle) {
-        if (open && !slide.targetState && slide.isIdle) open = false
-    }
-
     if (open) Dialog(
-        onDismissRequest = { slide.targetState = false },
+        onDismissRequest = { close() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         FullScreenDialog()
-        AnimatedVisibility(
-            slide,
-            enter = slideInHorizontally(tween(300)) { it },
-            exit = slideOutHorizontally(tween(260)) { it }
-        ) {
-            // posisi halaman (0 = di luar layar, 1 = penuh) dibagikan ke layar utama
-            val shown by transition.animateFloat(label = "panel") { if (it == EnterExitState.Visible) 1f else 0f }
-            SideEffect { FriendPanel.progress = shown }
-            DisposableEffect(Unit) { onDispose { FriendPanel.progress = 0f } }
+        // animasi baru mulai setelah jendela dialog siap, supaya frame pertama yang lambat tidak memakan durasinya
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            progress.animateTo(1f, tween(350, easing = enterEasing))
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = (1f - progress.value) * size.width }) {
             FriendPage(
                 friends, top, bottom,
-                onBack = { slide.targetState = false },
+                onBack = { close() },
                 onChat = { open = false; onChat(it) },
                 onDetail = { open = false; onDetail(it) }
             )
