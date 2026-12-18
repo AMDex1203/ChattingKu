@@ -33,6 +33,9 @@ import com.google.firebase.firestore.SetOptions
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -233,16 +236,23 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                     .clickable { lastTab = 3 }.padding(1.5.dp)) { Avatar(myself, 34) }
             }
             if (error.isNotEmpty()) Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-            AnimatedContent(
-                targetState = lastTab,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = {
-                    // layar lama hilang dulu, baru layar baru muncul
-                    fadeIn(tween(180, delayMillis = 90)) togetherWith fadeOut(tween(90)) using null
-                },
-                label = "tab"
+            // geser layar ke kiri/kanan untuk pindah menu; footer ikut menyala
+            val pager = rememberPagerState(initialPage = lastTab) { tabs.size }
+            LaunchedEffect(pager) { snapshotFlow { pager.targetPage }.collect { lastTab = it } }
+            LaunchedEffect(lastTab) {
+                if (pager.targetPage != lastTab) pager.animateScrollToPage(lastTab)
+            }
+            HorizontalPager(
+                pager, Modifier.weight(1f).fillMaxWidth(), key = { it }
             ) { tab ->
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().graphicsLayer {
+                    // dihitung di tahap gambar agar tidak merekomposisi tiap frame
+                    val gap = (pager.currentPage - tab) + pager.currentPageOffsetFraction
+                    val away = (if (gap < 0) -gap else gap).coerceIn(0f, 1f)
+                    alpha = 1f - 0.4f * away
+                    scaleX = 1f - 0.05f * away
+                    scaleY = 1f - 0.05f * away
+                }) {
                     when (tab) {
                         0 -> PeopleList("Pesan", friends.filter(::matches)
                             // yang disematkan tetap paling atas, sisanya urut dari pesan terbaru
