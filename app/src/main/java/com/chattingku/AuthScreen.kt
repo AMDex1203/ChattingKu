@@ -35,6 +35,7 @@ fun AuthScreen() {
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     fun submit() {
         AccessGate.notice = ""
@@ -61,6 +62,8 @@ fun AuthScreen() {
                 }
                 .addOnFailureListener(fail)
         } else {
+            // dibersihkan sebelum masuk agar centang biru dibaca ulang dari server, bukan dari hasil lama
+            VerifiedCache.clear(appContext)
             auth.signInWithEmailAndPassword(email.trim(), password).addOnFailureListener(fail)
         }
     }

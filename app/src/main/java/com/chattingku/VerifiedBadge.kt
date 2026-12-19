@@ -16,27 +16,44 @@ import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.math.*
 
-private val verifiedCache = mutableMapOf<String, Boolean>()
+// nilai + waktu disimpan. Centang disimpan 12 jam; "tidak terverifikasi" hanya 1 jam supaya akun yang baru
+// diberi centang di Firebase Console tidak tertahan lama oleh hasil lama.
+private val verifiedCache = mutableMapOf<String, Pair<Boolean, Long>>()
+private const val VERIFIED_TTL = 12 * 3_600_000L
+private const val NOT_VERIFIED_TTL = 3_600_000L
+private fun fresh(value: Boolean, time: Long) =
+    time != 0L && System.currentTimeMillis() - time < (if (value) VERIFIED_TTL else NOT_VERIFIED_TTL)
+
+object VerifiedCache {
+    // Dipanggil saat login baru: hasil lama dibuang agar status terbaru dibaca dari server
+    fun clear(context: android.content.Context) {
+        verifiedCache.clear()
+        context.applicationContext.getSharedPreferences("verified_cache", android.content.Context.MODE_PRIVATE)
+            .edit().clear().apply()
+    }
+}
 
 // Centang biru: hanya admin yang bisa memberi, lewat koleksi "verified" di Firebase Console
 @Composable
 fun VerifiedBadge(uid: String, tint: Color = Color(0xFF1D9BF0)) {
     val prefs = androidx.compose.ui.platform.LocalContext.current
         .getSharedPreferences("verified_cache", android.content.Context.MODE_PRIVATE)
-    // hasil terakhir disimpan di HP selama 12 jam, jadi tidak dibaca ulang tiap aplikasi dibuka
-    fun saved(): Boolean? {
+    // hasil terakhir disimpan di memori dan di HP, jadi tidak dibaca ulang tiap aplikasi dibuka
+    fun cached(): Boolean? {
+        verifiedCache[uid]?.let { if (fresh(it.first, it.second)) return it.first }
         val time = prefs.getLong("t_$uid", 0L)
-        return if (time != 0L && System.currentTimeMillis() - time < 12 * 3_600_000L) prefs.getBoolean("v_$uid", false) else null
+        val value = prefs.getBoolean("v_$uid", false)
+        return if (fresh(value, time)) { verifiedCache[uid] = value to time; value } else null
     }
-    var verified by remember(uid) { mutableStateOf(verifiedCache[uid] ?: saved() ?: false) }
+    var verified by remember(uid) { mutableStateOf(cached() ?: false) }
     LaunchedEffect(uid) {
-        if (uid in verifiedCache) return@LaunchedEffect
-        saved()?.let { verifiedCache[uid] = it; verified = it; return@LaunchedEffect }
+        cached()?.let { verified = it; return@LaunchedEffect }
         FirebaseFirestore.getInstance().collection("verified").document(uid).getL("Lencana/cek-verifikasi")
             .addOnSuccessListener {
-                verifiedCache[uid] = it.exists()
+                val now = System.currentTimeMillis()
+                verifiedCache[uid] = it.exists() to now
                 verified = it.exists()
-                prefs.edit().putBoolean("v_$uid", it.exists()).putLong("t_$uid", System.currentTimeMillis()).apply()
+                prefs.edit().putBoolean("v_$uid", it.exists()).putLong("t_$uid", now).apply()
             }
     }
     if (verified) AnimatedSeal(tint)
