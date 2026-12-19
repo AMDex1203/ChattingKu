@@ -107,6 +107,11 @@ class PushService : FirebaseMessagingService() {
         if (data["to"] != me) return // pesan untuk akun lain di HP ini
 
         val chatId = listOf(me, from).sorted().joinToString("_")
+        // Kontak diblokir di HP ini: tanpa notifikasi dan tanpa tanda "sampai"
+        if (ChatBlocks.isBlocked(this, chatId)) {
+            DebugLog.aksi("Push dilewati: kontak diblokir | chat $chatId")
+            return
+        }
         // Chat ini sedang terbuka: PM sudah menulis readAt + deliveredAt sendiri untuk tiap pesan masuk
         val inOpenChat = NotifyService.appVisible && NotifyService.openChatWith == from
         // Push yang dikirim ulang atau lebih lama dari yang sudah ditandai sudah tercakup tulisan sebelumnya.

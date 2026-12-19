@@ -3,6 +3,8 @@
 package com.chattingku
 
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -235,6 +237,38 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     // geser ke bawah agar gelembung mengetik terlihat, kecuali sedang membaca pesan lama
     LaunchedEffect(showTyping) { if (showTyping && list.firstVisibleItemIndex <= 1) list.animateScrollToItem(0) }
 
+    // ---- menu titik tiga: Search, View Contact, Chat Theme, More (Clear Chat, Block, Export Chat) ----
+    val menuScope = rememberCoroutineScope()
+    var menuOpen by remember { mutableStateOf(false) }
+    var showContact by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf("") } // "clear" atau "block"
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var matchPos by remember { mutableStateOf(0) }
+    val blocked = ChatBlocks.isBlocked(context, chatId)
+    // hanya pesan yang sudah dimuat; urutan 0 = paling baru
+    val matches = remember(messages, query, searching) {
+        val q = query.trim()
+        if (!searching || q.isEmpty()) emptyList()
+        else messages.indices.filter { i ->
+            messages[i].let { !it.deleted && !isVoice(it.text) && it.text.contains(q, ignoreCase = true) }
+        }
+    }
+    LaunchedEffect(query) { matchPos = 0 }
+    // item 0 adalah gelembung mengetik, pesan dimulai dari indeks 1
+    LaunchedEffect(query, matchPos, matches.size) {
+        matches.getOrNull(matchPos)?.let { list.animateScrollToItem(it + 1) }
+    }
+    androidx.activity.compose.BackHandler(searching) { searching = false; query = "" }
+    fun exportChat() {
+        menuScope.launch {
+            val all = ChatRepository.load(context, chatId, Int.MAX_VALUE)
+            val cleared = ChatPrefs.cleared(context, chatId)
+            ChatExport.share(context, partner.name, me,
+                ChatBlocks.visible(context, chatId, all.filter { it.time.time > cleared }))
+        }
+    }
+
     fun author(m: Message) = if (m.senderId == me) "Anda" else partner.name
     fun preview(m: Message?) = when {
         m == null -> "Pesan lama"
@@ -255,7 +289,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 
     fun send() {
         val body = text.trim()
-        if (body.isEmpty()) return
+        if (body.isEmpty() || blocked) return
         val data = mutableMapOf<String, Any>(
             "senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp(),
             "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
@@ -289,7 +323,14 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     else -> Color.White.copy(alpha = 0.7f)
                 }
                 // header persegi biasa (tanpa lengkungan), dengan bayangan tipis sebagai pemisah
-                Row(
+                if (searching) ChatSearchBar(
+                    Modifier.fillMaxWidth().shadow(4.dp).background(headerBrush).statusBarsPadding()
+                        .padding(start = 4.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    query, { query = it }, matches.size, if (matches.isEmpty()) 0 else matchPos + 1,
+                    onPrev = { if (matches.isNotEmpty()) matchPos = (matchPos + 1) % matches.size },
+                    onNext = { if (matches.isNotEmpty()) matchPos = (matchPos - 1 + matches.size) % matches.size },
+                    onClose = { searching = false; query = "" }
+                ) else Row(
                     Modifier.fillMaxWidth().shadow(4.dp)
                         .background(headerBrush).statusBarsPadding()
                         .padding(start = 4.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
@@ -311,10 +352,22 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     // fitur belum tersedia: tombol redup, ketukan hanya menampilkan info
                     ComingSoonButton(CallIcon, "Telepon", Color.White)
                     ComingSoonButton(VideoCallIcon, "Video call", Color.White)
+                    Box {
+                        IconButton({ menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
+                        ChatOverflowMenu(
+                            menuOpen, blocked, { menuOpen = false },
+                            onSearch = { searching = true },
+                            onContact = { showContact = true },
+                            onClear = { confirm = "clear" },
+                            onBlock = { if (blocked) ChatBlocks.unblock(context, chatId) else confirm = "block" },
+                            onExport = { exportChat() }
+                        )
+                    }
                 }
             },
             bottomBar = {
                 Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    if (blocked) BlockedBar(partner.name) { ChatBlocks.unblock(context, chatId) } else {
                     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                     replyTo?.let { m ->
                         Row(
@@ -382,6 +435,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                         onPick = { text = (text + it).take(1000); typingChanged(text.isBlank()) },
                         onDelete = { text = dropLastEmoji(text); typingChanged(text.isBlank()) }
                     )
+                    }
                 }
             }
         ) { pad ->
@@ -419,7 +473,9 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 (original?.let(::author) ?: "Balasan") to preview(original)
                             },
                             onReply = { replyTo = msg },
-                            onDelete = { toDelete = msg }
+                            onDelete = { toDelete = msg },
+                            highlight = if (searching) query.trim() else "",
+                            isCurrent = searching && matches.getOrNull(matchPos) == i
                         )
                         }
                     }
@@ -428,6 +484,27 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             }
         }
     }
+
+    if (showContact) ContactInfoDialog(live) { showContact = false }
+    if (confirm.isNotEmpty()) AlertDialog(
+        onDismissRequest = { confirm = "" },
+        title = { Text(if (confirm == "block") "Block ${partner.name}?" else "Clear Chat?") },
+        text = {
+            Text(
+                if (confirm == "block")
+                    "Anda tidak akan menerima notifikasi atau melihat pesan baru dari kontak ini, dan tidak bisa mengirim pesan sampai blokir dibuka. Pemblokiran hanya berlaku di HP ini."
+                else "Pesan dengan ${partner.name} dihapus dari HP ini saja."
+            )
+        },
+        confirmButton = {
+            TextButton({
+                if (confirm == "block") ChatBlocks.block(context, chatId, partner.id)
+                else ChatRepository.clearChat(context, chatId)
+                confirm = ""
+            }) { Text(if (confirm == "block") "Block" else "Clear", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton({ confirm = "" }) { Text("Batal") } }
+    )
 
     toDelete?.let { m ->
         AlertDialog(
@@ -450,7 +527,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 @Composable
 private fun Bubble(
     msg: Message, mine: Boolean, status: Int, quote: Pair<String, String>?,
-    partner: User, first: Boolean, onReply: () -> Unit, onDelete: () -> Unit
+    partner: User, first: Boolean, onReply: () -> Unit, onDelete: () -> Unit,
+    highlight: String = "", isCurrent: Boolean = false
 ) {
     var menu by remember { mutableStateOf(false) }
     // gaya WhatsApp: sudut 8dp, pesan pertama dalam satu rangkaian punya "ekor" di sudut atas
@@ -516,7 +594,7 @@ private fun Bubble(
                     val body = if (msg.deleted) "Pesan telah dihapus" else msg.text
                     val metaWidth = if (mine && !msg.deleted) 66.dp else 42.dp
                     val text = buildAnnotatedString {
-                        append(body)
+                        if (highlight.isNotEmpty() && !msg.deleted) appendHighlighted(body, highlight, isCurrent) else append(body)
                         append(" ")
                         appendInlineContent("meta", "[ ]")
                     }

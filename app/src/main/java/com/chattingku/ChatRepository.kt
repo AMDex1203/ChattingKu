@@ -276,7 +276,10 @@ fun rememberMessages(
         ChatRepository.fetchNew(context, chat)
     }
     val cleared = ChatPrefs.cleared(context, chat)
-    return remember(local, pending, cleared) {
-        (pending + local).filter { it.time.time > cleared }.distinctBy { it.id }.sortedByDescending { it.time }
+    val blockVersion = ChatBlocks.version
+    return remember(local, pending, cleared, blockVersion) {
+        // pesan kontak yang masuk selama diblokir (di HP ini) ikut disaring
+        ChatBlocks.visible(context, chat, (pending + local).filter { it.time.time > cleared })
+            .distinctBy { it.id }.sortedByDescending { it.time }
     }
 }
