@@ -106,16 +106,31 @@ class PushService : FirebaseMessagingService() {
         val from = data["sender"] ?: return
         if (data["to"] != me) return // pesan untuk akun lain di HP ini
 
-        val delivered = FirebaseFirestore.getInstance().collection("chats")
-            .document(listOf(me, from).sorted().joinToString("_"))
-            .collection("state").document(me)
-            .setL(mapOf("deliveredAt" to FieldValue.serverTimestamp()), "Notif/tandai-sampai", SetOptions.merge())
+        val chatId = listOf(me, from).sorted().joinToString("_")
+        // Chat ini sedang terbuka: PM sudah menulis readAt + deliveredAt sendiri untuk tiap pesan masuk
+        val inOpenChat = NotifyService.appVisible && NotifyService.openChatWith == from
+        // Push yang dikirim ulang atau lebih lama dari yang sudah ditandai sudah tercakup tulisan sebelumnya.
+        // Memakai SharedPreferences biasa, aman dipanggil dari thread Firebase-Messaging.
+        val marks = getSharedPreferences("delivered", Context.MODE_PRIVATE)
+        val markKey = "push_$chatId"
+        val sentAt = message.sentTime
+        val covered = sentAt > 0L && marks.getLong(markKey, 0L) >= sentAt
+
+        val delivered = if (inOpenChat || covered) {
+            DebugLog.aksi("Notif/tandai-sampai dilewati (${if (inOpenChat) "chat sedang terbuka" else "sudah tercakup"}) | chat $chatId")
+            null
+        } else {
+            if (sentAt > 0L) marks.edit().putLong(markKey, sentAt).apply()
+            FirebaseFirestore.getInstance().collection("chats").document(chatId)
+                .collection("state").document(me)
+                .setL(mapOf("deliveredAt" to FieldValue.serverTimestamp()), "Notif/tandai-sampai", SetOptions.merge())
+        }
 
         if (!NotifyService.appVisible || NotifyService.openChatWith != from)
             show(this, from, data["name"] ?: "Pesan baru", voiceLabel(data["text"] ?: ""))
 
         // Tunggu sampai centang 2 tersimpan sebelum proses ditutup sistem
-        runCatching { Tasks.await(delivered, 8, TimeUnit.SECONDS) }
+        delivered?.let { runCatching { Tasks.await(it, 8, TimeUnit.SECONDS) } }
     }
 
     private fun show(context: Context, from: String, name: String, text: String) {

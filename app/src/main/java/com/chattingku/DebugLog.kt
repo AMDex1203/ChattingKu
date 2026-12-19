@@ -250,13 +250,18 @@ object DebugLog {
         line("PERINGATAN", "[$kind] $text | panel=${panel?.name ?: whereNow()}")
     }
 
+    // Tulisan yang memuat FieldValue (serverTimestamp, dll.) selalu membawa nilai baru di server,
+    // jadi tidak dibandingkan isinya. Hanya isi literal yang sama persis yang dianggap tulis sia-sia.
+    fun fingerprintOf(data: Any): Int =
+        if (data is Map<*, *> && data.values.any { it is com.google.firebase.firestore.FieldValue }) 0 else data.toString().hashCode()
+
     private fun checkWrite(tag: String, path: String, hash: Int) {
         val now = SystemClock.elapsedRealtime()
         var sameAgo = -1L
         var burst = 0
         synchronized(repeats) {
             if (repeats.size > 500) repeats.clear()
-            val r = repeats.getOrPut("W|$path") { Rep() }
+            val r = repeats.getOrPut("W|$tag|$path") { Rep() }
             if (hash != 0 && r.lastAt != 0L && r.lastHash == hash && now - r.lastAt < 120_000) sameAgo = (now - r.lastAt) / 1000
             if (now - r.windowStart > 60_000) { r.windowStart = now; r.count = 0 }
             r.count++
@@ -265,7 +270,8 @@ object DebugLog {
             r.lastAt = now
         }
         if (sameAgo >= 0) warn("TULIS SAMA", "$tag menulis isi yang sama persis ke $path (sebelumnya ${sameAgo}d lalu), kemungkinan tulis sia-sia")
-        if (burst == 5) warn("TULIS SERING", "$tag: 5 kali tulis ke $path dalam 1 menit")
+        // dihitung per fitur (tag) dan per dokumen, karena beberapa fitur menulis ke dokumen state yang sama
+        if (burst == 8) warn("TULIS SERING", "$tag: 8 kali tulis ke $path dalam 1 menit")
     }
 
     private fun checkRead(tag: String, path: String, docs: Int) {
@@ -530,14 +536,14 @@ fun Query.getL(tag: String): Task<QuerySnapshot> {
 
 fun DocumentReference.setL(data: Any, tag: String, options: SetOptions? = null): Task<Void> {
     if (!DebugLog.enabled) return if (options != null) set(data, options) else set(data)
-    val id = DebugLog.opStart("TULIS", tag, path, "bidang=${fieldsOf(data)}" + if (options != null) " (merge)" else "", data.toString().hashCode())
+    val id = DebugLog.opStart("TULIS", tag, path, "bidang=${fieldsOf(data)}" + if (options != null) " (merge)" else "", DebugLog.fingerprintOf(data))
     val task = if (options != null) set(data, options) else set(data)
     return task.logWrite(id, "TULIS")
 }
 
 fun DocumentReference.updateL(data: Map<String, Any>, tag: String): Task<Void> {
     if (!DebugLog.enabled) return update(data)
-    val id = DebugLog.opStart("TULIS", tag, path, "update bidang=${fieldsOf(data)}", data.toString().hashCode())
+    val id = DebugLog.opStart("TULIS", tag, path, "update bidang=${fieldsOf(data)}", DebugLog.fingerprintOf(data))
     return update(data).logWrite(id, "TULIS")
 }
 
