@@ -110,18 +110,11 @@ fun App() {
     }
     when {
         me == null -> AuthScreen()
-        access != true -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (accessFailed) androidx.compose.foundation.layout.Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
-            ) {
-                androidx.compose.material3.Text(AccessGate.UNREACHABLE)
-                androidx.compose.material3.Button({ accessTry++ }) { androidx.compose.material3.Text("Coba lagi") }
-                androidx.compose.material3.TextButton({ AccessGate.deny("Keluar dari akun.") }) {
-                    androidx.compose.material3.Text("Keluar")
-                }
-            } else CircularProgressIndicator()
-        }
+        access != true -> AccessCheckScreen(
+            failed = accessFailed,
+            onRetry = { accessTry++ },
+            onExit = { AccessGate.deny("") }
+        )
         needsUsername == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         needsUsername == true -> UsernameSetup(me) { needsUsername = false }
         other == null -> UsersScreen(me) { partner = it }
