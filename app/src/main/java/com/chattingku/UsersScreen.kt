@@ -110,6 +110,8 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     // selama UsersScreen tampil, dan pindah tab hanya dicatat sebagai aksi.
     DebugPanel("BERANDA", "layar utama (tab Beranda, Tambah, Status, Profil)")
     LaunchedEffect(lastTab) { DebugLog.aksi("Pindah tab ke ${tabs[lastTab]}") }
+    // Dari Tambah, Status, atau Profil, tombol kembali menuju Beranda dulu. Di Beranda, kembali keluar dari aplikasi.
+    BackHandler(lastTab != 0) { lastTab = 0 }
     var query by remember(lastTab) { mutableStateOf("") }
     var searching by remember(lastTab) { mutableStateOf(false) }
 
