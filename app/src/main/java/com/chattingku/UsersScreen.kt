@@ -33,6 +33,8 @@ import com.google.firebase.firestore.SetOptions
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -390,6 +392,12 @@ fun PersonCard(
     val user = rememberLiveUser(user, live)
     val now = rememberNow()
     val online = isOnline(user, now)
+    // ketuk foto: pratinjau tumbuh dari foto itu (aksi: kirim pesan atau lihat info)
+    var avatarBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var preview by remember { mutableStateOf(false) }
+    if (preview) avatarBounds?.let {
+        AvatarPreview(user, it, onMessage = onClick, onInfo = onAvatar) { preview = false }
+    }
     Column {
         Row(
             Modifier.fillMaxWidth()
@@ -398,7 +406,11 @@ fun PersonCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box {
-                Box(Modifier.clip(CircleShape).clickable(onClick = onAvatar)) { Avatar(user, 50) }
+                Box(
+                    Modifier.clip(CircleShape)
+                        .onGloballyPositioned { avatarBounds = it.boundsInWindow() }
+                        .clickable { preview = true }
+                ) { Avatar(user, 50) }
             }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
