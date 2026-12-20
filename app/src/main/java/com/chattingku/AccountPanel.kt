@@ -1,0 +1,223 @@
+package com.chattingku
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import kotlinx.coroutines.launch
+
+// Kurva gerak sama dengan panel Daftar Teman
+private val enterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val exitEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+private val brandBrush = Brush.linearGradient(listOf(Color(0xFF00B4FF), Color(0xFF0072FF), Color(0xFF6A5BFF)))
+private val mutedColor = Color(0xFF6B7280)
+
+// Panel Akun: masuk dari kanan seperti Daftar Teman, layar di belakangnya ikut bergeser.
+@Composable
+fun AccountPanel(open: Boolean, onClose: () -> Unit, maskedEmail: String, onLogout: () -> Unit) {
+    if (!open) return
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    // layar utama membaca posisi panel dari animasi ini (sama seperti panel Daftar Teman)
+    DisposableEffect(progress) {
+        FriendPanel.source = progress
+        onDispose { FriendPanel.source = null }
+    }
+
+    fun close() {
+        scope.launch {
+            progress.animateTo(0f, tween(300, easing = exitEasing))
+            onClose()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { close() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        FullScreenDialog()
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            progress.animateTo(1f, tween(350, easing = enterEasing))
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = (1f - progress.value) * size.width }) {
+            AccountPage(top, bottom, maskedEmail, onBack = { close() }, onLogout = onLogout)
+        }
+    }
+}
+
+@Composable
+private fun AccountPage(
+    top: androidx.compose.ui.unit.Dp, bottom: androidx.compose.ui.unit.Dp,
+    maskedEmail: String, onBack: () -> Unit, onLogout: () -> Unit
+) {
+    DebugPanel("AKUN", "panel Akun di Profil")
+    BackHandler { onBack() }
+    var changePassword by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE8F2FF), Color(0xFFF1ECFF))))
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(brandBrush).height(64.dp + top).padding(top = top).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
+            Text("Akun", Modifier.padding(start = 6.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = bottom + 16.dp)) {
+            Spacer(Modifier.height(8.dp))
+            // fitur di bawah ini menyusul: tampil redup dan tidak bisa diketuk
+            AccountRow(AddPersonIcon, "Tambah akun", enabled = false)
+            SectionDivider()
+            SectionLabel("Login dan keamanan")
+            AccountRow(Icons.Filled.AccountCircle, "Passkey", enabled = false)
+            AccountRow(Icons.Filled.Lock, "Password", "Ubah password") { changePassword = true }
+            AccountRow(Icons.Filled.Email, "Alamat email", maskedEmail, enabled = false)
+            AccountRow(Icons.Filled.CheckCircle, "Verifikasi dua langkah", enabled = false)
+            AccountRow(Icons.Filled.Notifications, "Notifikasi keamanan", enabled = false)
+            SectionDivider()
+            AccountRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini", danger = true, onClick = onLogout)
+        }
+    }
+
+    if (changePassword) ChangePasswordDialog { changePassword = false }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp), color = mutedColor, fontSize = 14.sp)
+}
+
+@Composable
+private fun SectionDivider() {
+    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Color(0xFF0072FF).copy(alpha = 0.12f))
+}
+
+@Composable
+private fun AccountRow(
+    icon: ImageVector, title: String, subtitle: String? = null,
+    enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit = {}
+) {
+    val tint = if (danger) Color(0xFFE53935) else mutedColor
+    Row(
+        Modifier.fillMaxWidth().then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(24.dp, 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = tint.copy(alpha = if (enabled) 1f else 0.5f))
+        Column(Modifier.padding(start = 28.dp).weight(1f)) {
+            Text(
+                title, fontSize = 17.sp,
+                color = if (danger) tint else Color(0xFF1F2937).copy(alpha = if (enabled) 1f else 0.5f)
+            )
+            if (subtitle != null) Text(subtitle, color = mutedColor, fontSize = 14.sp)
+        }
+        if (!enabled) Text("Segera", color = Color(0xFF9CA3AF), fontSize = 12.sp)
+    }
+}
+
+// Ubah password: masuk ulang dengan password lama lalu pasang yang baru
+@Composable
+private fun ChangePasswordDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+
+    fun submit() {
+        error = when {
+            next.length < 6 -> "Password baru minimal 6 karakter"
+            next != confirm -> "Konfirmasi password tidak sama"
+            next == current -> "Password baru harus berbeda dari yang lama"
+            else -> ""
+        }
+        if (error.isNotEmpty()) return
+        val user = FirebaseAuth.getInstance().currentUser
+        val email = user?.email
+        if (user == null || email == null) { error = "Akun tidak ditemukan"; return }
+        loading = true
+        user.reauthenticate(EmailAuthProvider.getCredential(email, current))
+            .addOnSuccessListener {
+                user.updatePassword(next)
+                    .addOnSuccessListener {
+                        Toast.makeText(context, "Password berhasil diubah", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    }
+                    .addOnFailureListener {
+                        loading = false
+                        error = if (it is FirebaseAuthWeakPasswordException) "Password baru terlalu lemah"
+                        else it.localizedMessage ?: "Gagal mengubah password"
+                    }
+            }
+            .addOnFailureListener {
+                loading = false
+                error = if (it is FirebaseAuthInvalidCredentialsException) "Password saat ini salah"
+                else it.localizedMessage ?: "Gagal memeriksa password"
+            }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!loading) onDismiss() },
+        title = { Text("Ubah password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val keyboard = KeyboardOptions(keyboardType = KeyboardType.Password)
+                OutlinedTextField(current, { current = it }, label = { Text("Password saat ini") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = keyboard)
+                OutlinedTextField(next, { next = it }, label = { Text("Password baru") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = keyboard)
+                OutlinedTextField(confirm, { confirm = it }, label = { Text("Ulangi password baru") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = keyboard)
+                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
+            }
+        },
+        confirmButton = {
+            Button(::submit, enabled = !loading && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty()) {
+                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text("Simpan")
+            }
+        },
+        dismissButton = { TextButton(onDismiss, enabled = !loading) { Text("Batal") } }
+    )
+}

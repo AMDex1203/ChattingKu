@@ -538,6 +538,7 @@ private fun Profile(user: User, username: String) {
     var editing by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     var subscription by remember { mutableStateOf(false) }
+    var account by remember { mutableStateOf(false) }
     val doc = FirebaseFirestore.getInstance().collection("users").document(user.id)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -614,16 +615,18 @@ private fun Profile(user: User, username: String) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        MenuRow(Icons.Filled.Person, "Akun", "Ubah nama dan About") { editing = true }
+        MenuRow(Icons.Filled.Person, "Akun", "Password, keamanan, dan keluar") { account = true }
         MenuRow(Icons.Filled.Lock, "Privasi", "Siapa yang bisa melihat data Anda") { privacy = true }
         MenuRow(Icons.Filled.Notifications, "Notifikasi", "Suara dan izin notifikasi") { notificationSettings() }
         MenuRow(Icons.Filled.Star, "Subscription", "Buka fitur ChattingKu yang lebih lengkap") { subscription = true }
         MenuRow(Icons.Filled.Share, "Undang teman", "Bagikan link unduhan ChattingKu") { share() }
         MenuRow(Icons.Filled.Info, "Tentang aplikasi", "ChattingKu versi ${BuildConfig.VERSION_NAME}") {}
-        MenuRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini") {
-            lastTab = 0
-            FirebaseAuth.getInstance().signOut()
-        }
+    }
+
+    // panel Akun (password dan keluar), masuk dari kanan seperti Daftar Teman
+    AccountPanel(account, { account = false }, masked) {
+        lastTab = 0
+        FirebaseAuth.getInstance().signOut()
     }
 
     if (editing) {
