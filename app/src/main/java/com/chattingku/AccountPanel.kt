@@ -106,7 +106,7 @@ private fun AccountPage(
         // Baris dibagi rata mengisi tinggi layar sampai ke bawah, seperti halaman Akun WhatsApp.
         // Di layar yang sangat pendek tinggi baris tidak kurang dari 68dp dan daftar bisa digulir.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val fixed = 8.dp + 2 * 17.dp + 40.dp + 16.dp // jarak atas, dua pemisah, judul bagian, jarak bawah
+            val fixed = 8.dp + 17.dp * 2 + 40.dp + 16.dp // jarak atas, dua pemisah, judul bagian, jarak bawah
             val rowHeight = ((maxHeight - bottom - fixed) / 7).coerceIn(68.dp, 104.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottom + 16.dp)) {
                 Spacer(Modifier.height(8.dp))
