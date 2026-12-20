@@ -8,6 +8,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -204,27 +212,87 @@ private fun ChangePasswordDialog(onDismiss: () -> Unit) {
             }
     }
 
-    AlertDialog(
+    var show by remember { mutableStateOf(false) }
+    val canSubmit = !loading && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty()
+    val transform = if (show) VisualTransformation.None else PasswordVisualTransformation()
+    val fieldShape = RoundedCornerShape(16.dp)
+    val eye: @Composable () -> Unit = {
+        IconButton({ show = !show }) {
+            Icon(if (show) EyeOffIcon else EyeIcon, if (show) "Sembunyikan password" else "Tampilkan password",
+                Modifier.size(22.dp), tint = mutedColor)
+        }
+    }
+
+    Dialog(
         onDismissRequest = { if (!loading) onDismiss() },
-        title = { Text("Ubah password") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val keyboard = KeyboardOptions(keyboardType = KeyboardType.Password)
-                OutlinedTextField(current, { current = it }, label = { Text("Password saat ini") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = keyboard)
-                OutlinedTextField(next, { next = it }, label = { Text("Password baru") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = keyboard)
-                OutlinedTextField(confirm, { confirm = it }, label = { Text("Ulangi password baru") }, singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = keyboard)
-                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
+        properties = DialogProperties(dismissOnBackPress = !loading, dismissOnClickOutside = !loading,
+            usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    Modifier.size(64.dp).clip(CircleShape).background(brandBrush),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Filled.Lock, null, Modifier.size(30.dp), tint = Color.White) }
+                Text("Ubah password", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1F2937))
+                Text(
+                    "Masukkan password saat ini, lalu pilih password baru.",
+                    color = mutedColor, fontSize = 14.sp, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    current, { current = it }, Modifier.fillMaxWidth(), label = { Text("Password saat ini") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, null, tint = mutedColor) }, trailingIcon = eye,
+                    singleLine = true, shape = fieldShape, visualTransformation = transform,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next)
+                )
+                OutlinedTextField(
+                    next, { next = it }, Modifier.fillMaxWidth(), label = { Text("Password baru") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, null, tint = mutedColor) }, trailingIcon = eye,
+                    singleLine = true, shape = fieldShape, visualTransformation = transform,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next)
+                )
+                OutlinedTextField(
+                    confirm, { confirm = it }, Modifier.fillMaxWidth(), label = { Text("Ulangi password baru") },
+                    leadingIcon = { Icon(Icons.Filled.Lock, null, tint = mutedColor) }, trailingIcon = eye,
+                    singleLine = true, shape = fieldShape, visualTransformation = transform,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (canSubmit) submit() })
+                )
+                Text("Minimal 6 karakter.", Modifier.fillMaxWidth(), color = mutedColor, fontSize = 12.sp)
+                if (error.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFEE2E2)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Warning, null, Modifier.size(18.dp), tint = Color(0xFFB91C1C))
+                    Text(error, Modifier.padding(start = 8.dp), color = Color(0xFFB91C1C), fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onDismiss, Modifier.weight(1f).height(48.dp), enabled = !loading) {
+                        Text("Batal", color = mutedColor)
+                    }
+                    Box(
+                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (canSubmit || loading) brandBrush else Brush.horizontalGradient(listOf(Color(0xFFD1D5DB), Color(0xFFD1D5DB))))
+                            .then(if (canSubmit) Modifier.clickable(onClick = ::submit) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Color.White)
+                        else Text("Simpan", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(::submit, enabled = !loading && current.isNotEmpty() && next.isNotEmpty() && confirm.isNotEmpty()) {
-                if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                else Text("Simpan")
-            }
-        },
-        dismissButton = { TextButton(onDismiss, enabled = !loading) { Text("Batal") } }
-    )
+        }
+    }
 }
