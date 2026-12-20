@@ -43,8 +43,8 @@ import kotlinx.coroutines.launch
 private val openEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 private val closeEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
-// Pratinjau foto profil ala WhatsApp: kartu tumbuh dari foto yang diketuk (bentuk lingkaran berubah menjadi
-// kartu persegi), latar meredup, nama muncul di atas dan dua tombol aksi di bawah. Ditutup dengan animasi kebalikan.
+// Pratinjau foto profil ala WhatsApp: kartu tumbuh dari foto yang diketuk (lingkaran berubah menjadi
+// kartu persegi di tengah layar), latar meredup, nama muncul di atas dan dua tombol aksi di bawah. Ditutup dengan animasi kebalikan.
 @Composable
 fun AvatarPreview(user: User, origin: Rect, onMessage: () -> Unit, onInfo: () -> Unit, onDismiss: () -> Unit) {
     val progress = remember { Animatable(0f) }
@@ -86,9 +86,9 @@ fun AvatarPreview(user: User, origin: Rect, onMessage: () -> Unit, onInfo: () ->
             val cardH = cardW + barH
             val topLimit = WindowInsets.statusBars.getTop(density) + margin
             val bottomLimit = h - WindowInsets.navigationBars.getBottom(density) - margin
-            // kartu berdiri di dekat foto asal dan selalu berada di dalam layar
-            val tLeft = origin.left.coerceIn(margin, (w - cardW - margin).coerceAtLeast(margin))
-            val tTop = (origin.center.y - cardH / 2).coerceIn(topLimit, (bottomLimit - cardH).coerceAtLeast(topLimit))
+            // kartu berhenti tepat di tengah layar
+            val tLeft = (w - cardW) / 2f
+            val tTop = (topLimit + (bottomLimit - topLimit - cardH) / 2f).coerceAtLeast(topLimit)
 
             // latar meredup; ketuk di luar kartu untuk menutup
             Box(
@@ -100,7 +100,8 @@ fun AvatarPreview(user: User, origin: Rect, onMessage: () -> Unit, onInfo: () ->
             val top = lerp(origin.top, tTop, p)
             val width = lerp(origin.width, cardW, p)
             val height = lerp(origin.height, cardH, p)
-            val radius = lerp(origin.width / 2f, with(density) { 18.dp.toPx() }, p)
+            // dari lingkaran foto menjadi bingkai persegi tanpa sudut membulat
+            val radius = lerp(origin.width / 2f, 0f, p)
             val bar = barH * p
             val detailAlpha = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
 
