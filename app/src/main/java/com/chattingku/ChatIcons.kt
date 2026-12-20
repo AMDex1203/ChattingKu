@@ -33,6 +33,24 @@ val AddPersonIcon: ImageVector = pathIcon(
     "M15,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM6,10L6,7L4,7v3L1,10v2h3v3h2v-3h3v-2L6,10zM15,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z"
 )
 
+// Kunci, untuk "Passkey"
+val KeyIcon: ImageVector = pathIcon(
+    "Key",
+    "M12.65,10C11.83,7.67 9.61,6 7,6c-3.31,0 -6,2.69 -6,6s2.69,6 6,6c2.61,0 4.83,-1.67 5.65,-4H17v4h4v-4h2v-4H12.65zM7,14c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z"
+)
+
+// Gembok dengan tanda centang, untuk "Verifikasi dua langkah"
+val LockCheckIcon: ImageVector = pathIcon(
+    "LockCheck",
+    "M7,10V7C7,4.24 9.24,2 12,2s5,2.24 5,5v3h-2V7c0,-1.66 -1.34,-3 -3,-3S9,5.34 9,7v3Z M4,10L20,10L20,22L4,22Z M8.5,15.2L11.6,18.3L17,12.9L15.2,11.1L11.6,14.7L10.3,13.4Z"
+)
+
+// Perisai dengan tanda seru, untuk "Notifikasi keamanan"
+val ShieldAlertIcon: ImageVector = pathIcon(
+    "ShieldAlert",
+    "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4z M11,7h2v6h-2z M11,15h2v2h-2z"
+)
+
 val CallIcon: ImageVector = pathIcon(
     "Call",
     "M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z"

@@ -103,19 +103,26 @@ private fun AccountPage(
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
             Text("Akun", Modifier.padding(start = 6.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = bottom + 16.dp)) {
-            Spacer(Modifier.height(8.dp))
-            // fitur di bawah ini menyusul: tampil redup dan tidak bisa diketuk
-            AccountRow(AddPersonIcon, "Tambah akun", enabled = false)
-            SectionDivider()
-            SectionLabel("Login dan keamanan")
-            AccountRow(Icons.Filled.AccountCircle, "Passkey", enabled = false)
-            AccountRow(Icons.Filled.Lock, "Password", "Ubah password") { changePassword = true }
-            AccountRow(Icons.Filled.Email, "Alamat email", maskedEmail, enabled = false)
-            AccountRow(Icons.Filled.CheckCircle, "Verifikasi dua langkah", enabled = false)
-            AccountRow(Icons.Filled.Notifications, "Notifikasi keamanan", enabled = false)
-            SectionDivider()
-            AccountRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini", danger = true, onClick = onLogout)
+        // Baris dibagi rata mengisi tinggi layar sampai ke bawah, seperti halaman Akun WhatsApp.
+        // Di layar yang sangat pendek tinggi baris tidak kurang dari 68dp dan daftar bisa digulir.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val fixed = 8.dp + 2 * 17.dp + 40.dp + 16.dp // jarak atas, dua pemisah, judul bagian, jarak bawah
+            val rowHeight = ((maxHeight - bottom - fixed) / 7).coerceIn(68.dp, 104.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottom + 16.dp)) {
+                Spacer(Modifier.height(8.dp))
+                // fitur di bawah ini menyusul: tampil redup dan tidak bisa diketuk
+                AccountRow(AddPersonIcon, "Tambah akun", height = rowHeight, enabled = false)
+                SectionDivider()
+                SectionLabel("Login dan keamanan")
+                AccountRow(KeyIcon, "Passkey", height = rowHeight, enabled = false)
+                AccountRow(Icons.Filled.Lock, "Password", "Ubah password", height = rowHeight) { changePassword = true }
+                AccountRow(Icons.Filled.Email, "Alamat email", maskedEmail, height = rowHeight, enabled = false)
+                AccountRow(LockCheckIcon, "Verifikasi dua langkah", height = rowHeight, enabled = false)
+                AccountRow(ShieldAlertIcon, "Notifikasi keamanan", height = rowHeight, enabled = false)
+                SectionDivider()
+                AccountRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini",
+                    height = rowHeight, danger = true, onClick = onLogout)
+            }
         }
     }
 
@@ -134,13 +141,13 @@ private fun SectionDivider() {
 
 @Composable
 private fun AccountRow(
-    icon: ImageVector, title: String, subtitle: String? = null,
+    icon: ImageVector, title: String, subtitle: String? = null, height: androidx.compose.ui.unit.Dp = 68.dp,
     enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit = {}
 ) {
     val tint = if (danger) Color(0xFFE53935) else mutedColor
     Row(
-        Modifier.fillMaxWidth().then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(24.dp, 14.dp),
+        Modifier.fillMaxWidth().height(height).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = tint.copy(alpha = if (enabled) 1f else 0.5f))
