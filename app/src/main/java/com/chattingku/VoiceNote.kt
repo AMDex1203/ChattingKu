@@ -428,94 +428,104 @@ fun VoiceBubble(
         if (ready != null) VoicePlayer.toggle(ready.path) else { status = "Mengunduh…"; attempt++ }
     }
 
-    Column(Modifier.width(250.dp)) {
-        // foto, tombol putar, dan gelombang satu baris, semuanya berpusat di tengah
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // foto pengirim; saat memutar berganti tombol kecepatan
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                if (playing) Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
-                        .clickable { VoicePlayer.nextSpeed() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(if (VoicePlayer.speed == 1f) "1x" else "${VoicePlayer.speed}x", color = color,
-                        fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                } else {
-                    Avatar(sender, 42)
-                    Box(
-                        Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(Color(0xFF0072FF)),
-                        contentAlignment = Alignment.Center
-                    ) { MicIcon(Color.White, 11.dp) }
-                }
-            }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-            // tombol putar/jeda di dalam lingkaran lembut; saat mengunggah, lingkaran ini menampilkan kemajuan
-            Box(
-                Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f))
-                    .clickable(enabled = uploading == null) { toggle() },
+    // Susunan ala WhatsApp: foto besar di kiri (ikon mik menempel di luar foto), lalu tombol Play polos dan gelombang
+    // yang sama-sama berpusat dengan foto; durasi tepat di bawah awal gelombang, jam dan centang di kanan bawah.
+    Row(Modifier.width(250.dp).height(50.dp), verticalAlignment = Alignment.CenterVertically) {
+        // foto pengirim; saat memutar berganti tombol kecepatan
+        Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+            if (playing) Box(
+                Modifier.size(44.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
+                    .clickable { VoicePlayer.nextSpeed() },
                 contentAlignment = Alignment.Center
             ) {
-                if (uploading != null) {
-                    val spin by androidx.compose.animation.core.rememberInfiniteTransition(label = "vn-upload")
-                        .animateFloat(
-                            0f, 360f,
-                            androidx.compose.animation.core.infiniteRepeatable(
-                                androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)
-                            ),
-                            label = "vn-spin"
-                        )
-                    Canvas(Modifier.size(38.dp)) {
-                        val stroke = 3.dp.toPx()
-                        val topLeft = Offset(stroke / 2, stroke / 2)
-                        val arc = Size(size.width - stroke, size.height - stroke)
-                        drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
-                        drawArc(color, -90f + spin, maxOf(uploading, 0.1f) * 360f, false, topLeft, arc,
-                            style = Stroke(stroke, cap = StrokeCap.Round))
-                    }
-                    Icon(Icons.Filled.KeyboardArrowUp, "Mengirim", Modifier.size(22.dp), color)
-                } else if (playing) Canvas(Modifier.size(14.dp)) {
-                    val w = size.width
-                    drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
-                    drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
-                } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(28.dp), color)
-            }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-            Canvas(
-                Modifier.weight(1f).height(36.dp)
-                    .pointerInput(ready?.path) {
-                        detectTapGestures { if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(it.x / size.width) }
-                    }
-                    .pointerInput(ready?.path) {
-                        detectHorizontalDragGestures { change, _ ->
-                            change.consume()
-                            if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(change.position.x / size.width)
-                        }
-                    }
-            ) {
-                val gap = size.width / bars.size
-                val minimum = 4.dp.toPx()
-                val cy = size.height / 2
-                bars.forEachIndexed { i, level ->
-                    val h = minimum + level / 9f * (size.height - minimum)
-                    val x = i * gap + gap / 2
-                    drawLine(
-                        if (i.toFloat() / bars.size < progress) color else color.copy(alpha = 0.4f),
-                        Offset(x, cy - h / 2), Offset(x, cy + h / 2), gap * 0.55f, StrokeCap.Round
-                    )
+                Text(if (VoicePlayer.speed == 1f) "1x" else "${VoicePlayer.speed}x", color = color,
+                    fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            } else {
+                Avatar(sender, 50)
+                // ikon mik tanpa lingkaran, sedikit keluar dari tepi foto
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = 7.dp, y = 2.dp)) {
+                    MicIcon(color.copy(alpha = 0.85f), 20.dp)
                 }
-                if (playing) drawCircle(color, 5.dp.toPx(), Offset(progress * size.width, cy))
             }
         }
-        // durasi di kiri, jam dan centang di kanan, tepat di bawah gelombang
-        Row(
-            Modifier.fillMaxWidth().padding(start = 96.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
-        ) {
-            Text(
-                if (ready == null && uploading == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
-                color = color.copy(alpha = 0.8f), fontSize = 11.sp
-            )
-            meta()
+        androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            // tombol Play dan gelombang: titik tengahnya sejajar dengan foto
+            Row(
+                Modifier.fillMaxWidth().height(36.dp).align(Alignment.TopStart).offset(y = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(40.dp).clickable(enabled = uploading == null) { toggle() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (uploading != null) {
+                        val spin by androidx.compose.animation.core.rememberInfiniteTransition(label = "vn-upload")
+                            .animateFloat(
+                                0f, 360f,
+                                androidx.compose.animation.core.infiniteRepeatable(
+                                    androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)
+                                ),
+                                label = "vn-spin"
+                            )
+                        // saat mengunggah, tempat Play menampilkan cincin kemajuan
+                        Canvas(Modifier.size(36.dp)) {
+                            val stroke = 3.dp.toPx()
+                            val topLeft = Offset(stroke / 2, stroke / 2)
+                            val arc = Size(size.width - stroke, size.height - stroke)
+                            drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+                            drawArc(color, -90f + spin, maxOf(uploading, 0.1f) * 360f, false, topLeft, arc,
+                                style = Stroke(stroke, cap = StrokeCap.Round))
+                        }
+                        Icon(Icons.Filled.KeyboardArrowUp, "Mengirim", Modifier.size(22.dp), color)
+                    } else if (playing) Canvas(Modifier.size(16.dp)) {
+                        val w = size.width
+                        drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
+                        drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
+                    } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(40.dp), color.copy(alpha = 0.9f))
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                Canvas(
+                    Modifier.weight(1f).height(30.dp)
+                        .pointerInput(ready?.path) {
+                            detectTapGestures { if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(it.x / size.width) }
+                        }
+                        .pointerInput(ready?.path) {
+                            detectHorizontalDragGestures { change, _ ->
+                                change.consume()
+                                if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(change.position.x / size.width)
+                            }
+                        }
+                ) {
+                    val thumb = 6.dp.toPx()
+                    val start = thumb * 2 + 2.dp.toPx() // batang mulai setelah titik penggeser
+                    val gap = (size.width - start) / bars.size
+                    val minimum = 4.dp.toPx()
+                    val cy = size.height / 2
+                    bars.forEachIndexed { i, level ->
+                        val h = minimum + level / 9f * (size.height - minimum)
+                        val x = start + i * gap + gap / 2
+                        drawLine(
+                            if (i.toFloat() / bars.size < progress) color else color.copy(alpha = 0.4f),
+                            Offset(x, cy - h / 2), Offset(x, cy + h / 2), gap * 0.55f, StrokeCap.Round
+                        )
+                    }
+                    // titik penggeser selalu tampil: di awal saat diam, bergeser saat memutar
+                    drawCircle(color, thumb, Offset(thumb + progress * (size.width - thumb * 2), cy))
+                }
+            }
+            // durasi di bawah awal gelombang, jam dan centang di kanan
+            Row(
+                Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(start = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+            ) {
+                Text(
+                    if (ready == null && uploading == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
+                    color = color.copy(alpha = 0.8f), fontSize = 11.sp
+                )
+                meta()
+            }
         }
     }
 }
