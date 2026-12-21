@@ -106,7 +106,14 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     }
     var error by remember { mutableStateOf("") }
     var limit by remember(chatId) { mutableStateOf(PAGE) }
-    val messages = rememberMessages(chatId, limit, onError = { error = it })
+    val (voice, record) = rememberVoiceRecorder(me, chatId)
+    val loaded = rememberMessages(chatId, limit, onError = { error = it })
+    // pesan suara yang sedang diunggah tampil lebih dulu sebagai gelembung sementara
+    val messages = remember(loaded, voice.uploading, voice.uploadSeconds, voice.uploadLevels) {
+        if (voice.uploading) listOf(
+            Message(UPLOADING_VOICE_ID, me, uploadingVoiceText(voice.uploadSeconds, voice.uploadLevels), Date(), null, false)
+        ) + loaded else loaded
+    }
     var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var toDelete by remember { mutableStateOf<Message?>(null) }
@@ -275,7 +282,6 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         m.deleted -> "Pesan dihapus"
         else -> voiceLabel(m.text)
     }
-    val (voice, record) = rememberVoiceRecorder(me, chatId)
     var showEmoji by remember { mutableStateOf(false) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val field = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -472,8 +478,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 val original = messages.firstOrNull { it.id == id }
                                 (original?.let(::author) ?: "Balasan") to preview(original)
                             },
-                            onReply = { replyTo = msg },
-                            onDelete = { toDelete = msg },
+                            // gelembung sementara belum punya dokumen di server: tidak bisa dibalas atau dihapus
+                            onReply = { if (msg.id != UPLOADING_VOICE_ID) replyTo = msg },
+                            onDelete = { if (msg.id != UPLOADING_VOICE_ID) toDelete = msg },
+                            uploadProgress = if (msg.id == UPLOADING_VOICE_ID) voice.uploadProgress else null,
                             highlight = if (searching) query.trim() else "",
                             isCurrent = searching && matches.getOrNull(matchPos) == i
                         )
@@ -528,7 +536,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 private fun Bubble(
     msg: Message, mine: Boolean, status: Int, quote: Pair<String, String>?,
     partner: User, first: Boolean, onReply: () -> Unit, onDelete: () -> Unit,
-    highlight: String = "", isCurrent: Boolean = false
+    highlight: String = "", isCurrent: Boolean = false, uploadProgress: Float? = null
 ) {
     var menu by remember { mutableStateOf(false) }
     // gaya WhatsApp: sudut 8dp, pesan pertama dalam satu rangkaian punya "ekor" di sudut atas
@@ -586,7 +594,7 @@ private fun Bubble(
                 }
                 val voice = !msg.deleted && isVoice(msg.text)
                 if (voice) {
-                    VoiceBubble(msg.text, mine, content, if (mine) null else partner) {
+                    VoiceBubble(msg.text, mine, content, if (mine) null else partner, uploadProgress) {
                         MessageMeta(msg, mine, status, faded)
                     }
                 } else {

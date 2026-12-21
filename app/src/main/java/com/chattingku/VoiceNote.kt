@@ -21,8 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +68,10 @@ private fun parseVoice(text: String): Voice? {
 
 fun isVoice(text: String) = parseVoice(text) != null
 
+// Gelembung sementara untuk pesan suara yang sedang diunggah
+const val UPLOADING_VOICE_ID = "voice-uploading"
+fun uploadingVoiceText(seconds: Int, levels: String) = "$VN$seconds|$PUSH_URL/media/uploading#$levels"
+
 private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
 fun voiceLabel(text: String) = parseVoice(text)?.let { "🎤 Pesan suara (${clock(it.seconds)})" } ?: text
@@ -82,6 +88,15 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
     var busy by mutableStateOf(false)
         private set
     var seconds by mutableIntStateOf(0)
+    // pesan suara yang sedang diunggah ditampilkan sebagai gelembung sementara di daftar chat
+    var uploading by mutableStateOf(false)
+        private set
+    var uploadProgress by mutableFloatStateOf(0f)
+        private set
+    var uploadSeconds by mutableIntStateOf(0)
+        private set
+    var uploadLevels by mutableStateOf("")
+        private set
     var error by mutableStateOf("")
         private set
     private var recorder: MediaRecorder? = null
@@ -163,8 +178,14 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
         if (!stop()) return cancel()
         busy = true
         error = ""
+        // kolom pesan langsung kembali normal; proses mengirim tampil di lingkaran Play pada gelembung
+        uploadSeconds = seconds
+        uploadLevels = levels()
+        uploadProgress = 0f
+        uploading = true
+        active = false
         runCatching {
-            val url = withContext(Dispatchers.IO) { uploadVoice(file) }
+            val url = withContext(Dispatchers.IO) { uploadVoice(file) { uploadProgress = it } }
             file.renameTo(File(voiceFolder(context, true), "VN_" + url.substringAfterLast('/') + ".m4a"))
             val message = FirebaseFirestore.getInstance()
                 .collection("chats").document(chatId).collection("messages").document()
@@ -173,15 +194,18 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
                 "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
             ), "PM/kirim-voice-note").addOnSuccessListener { sendPush(chatId, message.id) }
         }.onSuccess {
-            active = false
             ChatSounds.play(context, ChatSound.SEND)
+        }.onFailure {
+            // kembali ke bar rekaman agar bisa dicoba lagi
+            error = "Gagal mengirim, coba lagi"
+            active = true
         }
-            .onFailure { error = "Gagal mengirim, coba lagi" }
+        uploading = false
         busy = false
     }
 }
 
-private fun uploadVoice(file: File): String {
+private fun uploadVoice(file: File, onProgress: (Float) -> Unit): String {
     val user = FirebaseAuth.getInstance().currentUser ?: error("Belum masuk")
     val token = Tasks.await(user.getIdToken(false)).token
     val t0 = System.currentTimeMillis()
@@ -191,7 +215,22 @@ private fun uploadVoice(file: File): String {
     conn.connectTimeout = 15000
     conn.setRequestProperty("Authorization", "Bearer $token")
     conn.setRequestProperty("Content-Type", "audio/mp4")
-    conn.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
+    // ditulis per bagian agar kemajuan unggah bisa ditampilkan di lingkaran Play
+    conn.setFixedLengthStreamingMode(file.length())
+    conn.outputStream.use { out ->
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8 * 1024)
+            val total = file.length().coerceAtLeast(1L)
+            var sent = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+                sent += n
+                onProgress(sent.toFloat() / total)
+            }
+        }
+    }
     val code = conn.responseCode
     DebugLog.http("PM/unggah-voice-note", "POST", "$PUSH_URL/media", code, System.currentTimeMillis() - t0, file.length())
     check(code == 200) { "Upload $code" }
@@ -323,7 +362,10 @@ private val ownPhotos = mutableMapOf<String, User>()
 
 // Tampilan seperti WhatsApp: foto + ikon mikrofon, tombol putar, gelombang yang bisa digeser, durasi
 @Composable
-fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?, meta: @Composable () -> Unit = {}) {
+fun VoiceBubble(
+    text: String, mine: Boolean, color: Color, partner: User?, uploading: Float? = null,
+    meta: @Composable () -> Unit = {}
+) {
     val voice = parseVoice(text) ?: return
     val url = voice.url
     val context = LocalContext.current
@@ -342,7 +384,7 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?, meta:
             .addOnSuccessListener { ownPhotos[me] = it.toUser(); sender = it.toUser() }
     }
     LaunchedEffect(url, attempt) {
-        if (file != null) return@LaunchedEffect
+        if (file != null || uploading != null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             runCatching {
                 val target = File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a")
@@ -382,43 +424,64 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?, meta:
     }
     val progress = if (playing) VoicePlayer.progress else 0f
     fun toggle() {
+        if (uploading != null) return
         if (ready != null) VoicePlayer.toggle(ready.path) else { status = "Mengunduh…"; attempt++ }
     }
 
-    Row(Modifier.width(250.dp), verticalAlignment = Alignment.CenterVertically) {
-        // foto pengirim; saat memutar berganti tombol kecepatan
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            if (playing) Box(
-                Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
-                    .clickable { VoicePlayer.nextSpeed() },
+    Column(Modifier.width(250.dp)) {
+        // foto, tombol putar, dan gelombang satu baris, semuanya berpusat di tengah
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // foto pengirim; saat memutar berganti tombol kecepatan
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                if (playing) Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.2f))
+                        .clickable { VoicePlayer.nextSpeed() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (VoicePlayer.speed == 1f) "1x" else "${VoicePlayer.speed}x", color = color,
+                        fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                } else {
+                    Avatar(sender, 42)
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(Color(0xFF0072FF)),
+                        contentAlignment = Alignment.Center
+                    ) { MicIcon(Color.White, 11.dp) }
+                }
+            }
+            androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+            // tombol putar/jeda di dalam lingkaran lembut; saat mengunggah, lingkaran ini menampilkan kemajuan
+            Box(
+                Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f))
+                    .clickable(enabled = uploading == null) { toggle() },
                 contentAlignment = Alignment.Center
             ) {
-                Text(if (VoicePlayer.speed == 1f) "1x" else "${VoicePlayer.speed}x", color = color,
-                    fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            } else {
-                Avatar(sender, 42)
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(Color(0xFF0072FF)),
-                    contentAlignment = Alignment.Center
-                ) { MicIcon(Color.White, 11.dp) }
+                if (uploading != null) {
+                    val spin by androidx.compose.animation.core.rememberInfiniteTransition(label = "vn-upload")
+                        .animateFloat(
+                            0f, 360f,
+                            androidx.compose.animation.core.infiniteRepeatable(
+                                androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)
+                            ),
+                            label = "vn-spin"
+                        )
+                    Canvas(Modifier.size(38.dp)) {
+                        val stroke = 3.dp.toPx()
+                        val topLeft = Offset(stroke / 2, stroke / 2)
+                        val arc = Size(size.width - stroke, size.height - stroke)
+                        drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+                        drawArc(color, -90f + spin, maxOf(uploading, 0.1f) * 360f, false, topLeft, arc,
+                            style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                    Icon(Icons.Filled.KeyboardArrowUp, "Mengirim", Modifier.size(22.dp), color)
+                } else if (playing) Canvas(Modifier.size(14.dp)) {
+                    val w = size.width
+                    drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
+                    drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
+                } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(28.dp), color)
             }
-        }
-        androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
-        // tombol putar/jeda di dalam lingkaran lembut, warnanya mengikuti gelembung
-        Box(
-            Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).clickable { toggle() },
-            contentAlignment = Alignment.Center
-        ) {
-            if (playing) Canvas(Modifier.size(14.dp)) {
-                val w = size.width
-                drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
-                drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
-            } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(28.dp), color)
-        }
-        androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
             Canvas(
-                Modifier.fillMaxWidth().height(28.dp)
+                Modifier.weight(1f).height(36.dp)
                     .pointerInput(ready?.path) {
                         detectTapGestures { if (VoicePlayer.current == ready?.path) VoicePlayer.seekTo(it.x / size.width) }
                     }
@@ -442,17 +505,17 @@ fun VoiceBubble(text: String, mine: Boolean, color: Color, partner: User?, meta:
                 }
                 if (playing) drawCircle(color, 5.dp.toPx(), Offset(progress * size.width, cy))
             }
-            // durasi di kiri, jam dan centang di kanan: satu baris, tidak lagi memakai baris sendiri
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
-            ) {
-                Text(
-                    if (ready == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
-                    color = color.copy(alpha = 0.8f), fontSize = 11.sp
-                )
-                meta()
-            }
+        }
+        // durasi di kiri, jam dan centang di kanan, tepat di bawah gelombang
+        Row(
+            Modifier.fillMaxWidth().padding(start = 96.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+        ) {
+            Text(
+                if (ready == null && uploading == null) status else clock(if (playing) VoicePlayer.position else voice.seconds),
+                color = color.copy(alpha = 0.8f), fontSize = 11.sp
+            )
+            meta()
         }
     }
 }
