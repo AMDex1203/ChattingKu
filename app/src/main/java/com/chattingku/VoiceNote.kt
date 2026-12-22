@@ -43,6 +43,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -167,6 +168,7 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
     }
 
     fun cancel() {
+        if (busy) return // sedang mengirim: biarkan selesai
         stop()
         release()
         file.delete()
@@ -184,24 +186,29 @@ class VoiceRecorder(private val context: Context, private val me: String, privat
         uploadProgress = 0f
         uploading = true
         active = false
-        runCatching {
-            val url = withContext(Dispatchers.IO) { uploadVoice(file) { uploadProgress = it } }
-            file.renameTo(File(voiceFolder(context, true), "VN_" + url.substringAfterLast('/') + ".m4a"))
-            val message = FirebaseFirestore.getInstance()
-                .collection("chats").document(chatId).collection("messages").document()
-            message.setL(mapOf(
-                "senderId" to me, "text" to "$VN$seconds|$url#${levels()}", "time" to FieldValue.serverTimestamp(),
-                "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
-            ), "PM/kirim-voice-note").addOnSuccessListener { sendPush(chatId, message.id) }
-        }.onSuccess {
-            ChatSounds.play(context, ChatSound.SEND)
-        }.onFailure {
-            // kembali ke bar rekaman agar bisa dicoba lagi
-            error = "Gagal mengirim, coba lagi"
-            active = true
+        // Baris rekaman hilang dari layar begitu active = false, dan cakupan coroutine tombol kirim ikut dibatalkan.
+        // NonCancellable menjaga proses kirim tetap berjalan sampai selesai, bukan berhenti di tengah dan dianggap gagal.
+        withContext(NonCancellable) {
+            runCatching {
+                val url = withContext(Dispatchers.IO) { uploadVoice(file) { uploadProgress = it } }
+                file.renameTo(File(voiceFolder(context, true), "VN_" + url.substringAfterLast('/') + ".m4a"))
+                val message = FirebaseFirestore.getInstance()
+                    .collection("chats").document(chatId).collection("messages").document()
+                message.setL(mapOf(
+                    "senderId" to me, "text" to "$VN$seconds|$url#${levels()}", "time" to FieldValue.serverTimestamp(),
+                    "expiresAt" to Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
+                ), "PM/kirim-voice-note").addOnSuccessListener { sendPush(chatId, message.id) }
+            }.onSuccess {
+                ChatSounds.play(context, ChatSound.SEND)
+            }.onFailure {
+                // kembali ke bar rekaman agar bisa dicoba lagi
+                DebugLog.aksi("Kirim pesan suara gagal: ${it::class.simpleName}: ${it.message}")
+                error = "Gagal mengirim, coba lagi"
+                active = true
+            }
+            uploading = false
+            busy = false
         }
-        uploading = false
-        busy = false
     }
 }
 
