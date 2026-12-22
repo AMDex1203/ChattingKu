@@ -44,6 +44,8 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,7 +77,7 @@ fun uploadingVoiceText(seconds: Int, levels: String) = "$VN$seconds|$PUSH_URL/me
 
 private fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
-fun voiceLabel(text: String) = parseVoice(text)?.let { "🎤 Pesan suara (${clock(it.seconds)})" } ?: text
+fun voiceLabel(text: String) = parseVoice(text)?.let { "🎤 Pesan suara (${clock(it.seconds)})" } ?: imageLabel(text) ?: text
 
 private fun voiceFolder(context: Context, mine: Boolean): File =
     mediaFolder(context, "Files/ChattingKu Voice Note/" + if (mine) "Sent" else "Private")
@@ -390,8 +392,13 @@ fun VoiceBubble(
         if (mine && me !in ownPhotos) FirebaseFirestore.getInstance().collection("users").document(me).getL("PM/foto-pengirim")
             .addOnSuccessListener { ownPhotos[me] = it.toUser(); sender = it.toUser() }
     }
+    val started = rememberStarted()
     LaunchedEffect(url, attempt) {
         if (file != null || uploading != null) return@LaunchedEffect
+        // diunduh hanya saat PM terbuka dan aplikasi tampil, tidak di latar
+        snapshotFlow { started.value }.first { it }
+        File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a").takeIf { it.exists() }
+            ?.let { file = it; return@LaunchedEffect }
         withContext(Dispatchers.IO) {
             runCatching {
                 val target = File(voiceFolder(context, mine), "VN_" + url.substringAfterLast('/') + ".m4a")

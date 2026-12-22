@@ -236,6 +236,7 @@ object ChatExport {
                 val body = when {
                     m.deleted -> "Pesan ini telah dihapus"
                     isVoice(m.text) -> "<Pesan suara>"
+                    isImage(m.text) -> "<Foto>"
                     else -> m.text
                 }
                 sb.append(fmt.format(m.time)).append(" - ").append(who).append(": ").append(body).append('\n')

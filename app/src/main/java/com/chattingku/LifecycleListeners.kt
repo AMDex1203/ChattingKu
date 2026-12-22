@@ -2,6 +2,9 @@ package com.chattingku
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -38,4 +41,21 @@ fun OnlyWhenStarted(vararg keys: Any?, open: () -> List<ListenerRegistration?>) 
             stop()
         }
     }
+}
+
+// true selama aplikasi tampil di layar (STARTED). Dipakai agar unduhan hanya berjalan saat aplikasi dibuka,
+// tidak saat berada di latar.
+@Composable
+fun rememberStarted(): State<Boolean> {
+    val owner = LocalLifecycleOwner.current
+    val started = remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) started.value = true
+            else if (event == Lifecycle.Event.ON_STOP) started.value = false
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return started
 }

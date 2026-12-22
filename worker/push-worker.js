@@ -62,7 +62,10 @@ async function media(request, env, url) {
   const body = await request.arrayBuffer();
   if (body.byteLength > 20 * 1024 * 1024) return reply(413, 'terlalu besar');
   const name = `${uid}/${crypto.randomUUID()}`;
-  await env.MEDIA.put(name, body, { expirationTtl: (type.startsWith('audio/') ? 30 : 1) * DAY / 1000, metadata: { type } });
+  // foto chat meminta masa simpan lewat X-Keep-Days (maks. 30 hari); tanpa header: suara 30 hari, lainnya 1 hari
+  const keep = Math.min(Math.max(parseInt(request.headers.get('X-Keep-Days') || '0', 10) || 0, 0), 30);
+  const days = keep || (type.startsWith('audio/') ? 30 : 1);
+  await env.MEDIA.put(name, body, { expirationTtl: days * DAY / 1000, metadata: { type } });
   return Response.json({ url: `${url.origin}/media/${name}` });
 }
 

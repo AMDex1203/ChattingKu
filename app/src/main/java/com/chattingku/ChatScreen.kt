@@ -5,6 +5,9 @@ package com.chattingku
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import kotlinx.coroutines.launch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -107,12 +110,25 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var limit by remember(chatId) { mutableStateOf(PAGE) }
     val (voice, record) = rememberVoiceRecorder(me, chatId)
+    val images = rememberImageSender(me, chatId)
+    val sendScope = rememberCoroutineScope()
+    val pickImage = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) sendScope.launch { images.send(uri) }
+    }
     val loaded = rememberMessages(chatId, limit, onError = { error = it })
     // pesan suara yang sedang diunggah tampil lebih dulu sebagai gelembung sementara
-    val messages = remember(loaded, voice.uploading, voice.uploadSeconds, voice.uploadLevels) {
-        if (voice.uploading) listOf(
-            Message(UPLOADING_VOICE_ID, me, uploadingVoiceText(voice.uploadSeconds, voice.uploadLevels), Date(), null, false)
-        ) + loaded else loaded
+    val messages = remember(
+        loaded, voice.uploading, voice.uploadSeconds, voice.uploadLevels, images.uploading, images.width, images.height
+    ) {
+        buildList {
+            if (images.uploading) add(
+                Message(UPLOADING_IMAGE_ID, me, uploadingImageText(images.width, images.height), Date(), null, false)
+            )
+            if (voice.uploading) add(
+                Message(UPLOADING_VOICE_ID, me, uploadingVoiceText(voice.uploadSeconds, voice.uploadLevels), Date(), null, false)
+            )
+            addAll(loaded)
+        }
     }
     var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<Message?>(null) }
@@ -258,7 +274,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         val q = query.trim()
         if (!searching || q.isEmpty()) emptyList()
         else messages.indices.filter { i ->
-            messages[i].let { !it.deleted && !isVoice(it.text) && it.text.contains(q, ignoreCase = true) }
+            messages[i].let { !it.deleted && !isVoice(it.text) && !isImage(it.text) && it.text.contains(q, ignoreCase = true) }
         }
     }
     LaunchedEffect(query) { matchPos = 0 }
@@ -415,7 +431,15 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                     trailingIcon = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             ComingSoonButton(AttachFileIcon, "Kirim file", muted, 36.dp, 22.dp)
-                                            ComingSoonButton(ImageIcon, "Kirim gambar", muted, 36.dp, 22.dp)
+                                            Box(
+                                                Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !images.uploading) {
+                                                    pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                                                },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(ImageIcon, "Kirim gambar", Modifier.size(22.dp),
+                                                    if (images.uploading) muted.copy(alpha = 0.45f) else muted)
+                                            }
                                             Spacer(Modifier.width(4.dp))
                                         }
                                     },
@@ -479,9 +503,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                 (original?.let(::author) ?: "Balasan") to preview(original)
                             },
                             // gelembung sementara belum punya dokumen di server: tidak bisa dibalas atau dihapus
-                            onReply = { if (msg.id != UPLOADING_VOICE_ID) replyTo = msg },
-                            onDelete = { if (msg.id != UPLOADING_VOICE_ID) toDelete = msg },
-                            uploadProgress = if (msg.id == UPLOADING_VOICE_ID) voice.uploadProgress else null,
+                            onReply = { if (msg.id != UPLOADING_VOICE_ID && msg.id != UPLOADING_IMAGE_ID) replyTo = msg },
+                            onDelete = { if (msg.id != UPLOADING_VOICE_ID && msg.id != UPLOADING_IMAGE_ID) toDelete = msg },
+                            uploadProgress = when (msg.id) {
+                                UPLOADING_VOICE_ID -> voice.uploadProgress
+                                UPLOADING_IMAGE_ID -> images.uploadProgress
+                                else -> null
+                            },
                             highlight = if (searching) query.trim() else "",
                             isCurrent = searching && matches.getOrNull(matchPos) == i
                         )
@@ -574,13 +602,17 @@ private fun Bubble(
                     .clip(shape)
                     .then(if (mine) Modifier.background(blue) else Modifier.background(Color.White))
                     .combinedClickable(enabled = !msg.deleted, onClick = {}, onLongClick = { menu = true })
-                    .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)
+                    .padding(
+                        if (!msg.deleted && isImage(msg.text)) PaddingValues(3.dp)
+                        else PaddingValues(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)
+                    )
             ) {
                 if (quote != null && !msg.deleted) {
                     // kutipan ala WhatsApp: garis aksen di kiri, selebar gelembung
                     val accent = if (mine) Color(0xFFBFE3FF) else Color(0xFF0072FF)
                     Row(
-                        Modifier.padding(bottom = 4.dp).fillMaxWidth().height(IntrinsicSize.Min)
+                        Modifier.then(if (isImage(msg.text)) Modifier.padding(3.dp) else Modifier)
+                            .padding(bottom = 4.dp).fillMaxWidth().height(IntrinsicSize.Min)
                             .clip(RoundedCornerShape(6.dp)).background(content.copy(alpha = 0.12f))
                     ) {
                         Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
@@ -596,6 +628,10 @@ private fun Bubble(
                 if (voice) {
                     VoiceBubble(msg.text, mine, content, if (mine) null else partner, uploadProgress) {
                         MessageMeta(msg, mine, status, faded)
+                    }
+                } else if (!msg.deleted && isImage(msg.text)) {
+                    ImageBubble(msg.text, mine, uploadProgress, onLongClick = { menu = true }) {
+                        MessageMeta(msg, mine, status, Color.White.copy(alpha = 0.92f))
                     }
                 } else {
                     // jam dan centang menempel di ujung baris terakhir, seperti WhatsApp
