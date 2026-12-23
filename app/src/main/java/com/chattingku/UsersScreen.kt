@@ -223,7 +223,9 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
         containerColor = Color.Transparent,
         bottomBar = { FooterBar(myself, requestIds.size) }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()).clipToBounds()) {
+        // isi layar diteruskan sampai ke belakang footer; tiap daftar memberi ruang di ujung bawahnya
+        androidx.compose.runtime.CompositionLocalProvider(LocalFooterSpace provides pad.calculateBottomPadding()) {
+        Box(Modifier.fillMaxSize().clipToBounds()) {
         Column(Modifier.fillMaxSize()) {
             var picked by remember { mutableStateOf<User?>(null) }
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -328,6 +330,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                 } else if (u.id in requestIds) accept(u.id)
                 else sendRequest(u.id)
             })
+        }
         }
     }
     }
@@ -478,12 +481,15 @@ private fun DetailPage(
     }
 }
 
+// tinggi footer menu, dipakai sebagai ruang kosong di ujung bawah daftar
+val LocalFooterSpace = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 @Composable
 private fun PeopleList(
     title: String, list: List<User>, empty: String,
     header: @Composable () -> Unit = {}, row: @Composable (User) -> Unit
 ) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalFooterSpace.current)) {
         item { header() }
         if (list.isEmpty()) item { Text(empty, Modifier.padding(16.dp), color = muted) }
         items(list, key = { it.id }) { row(it) }
@@ -684,7 +690,7 @@ private fun Profile(user: User, username: String) {
         )
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalFooterSpace.current)) {
         Box(Modifier.fillMaxWidth()) {
             // spanduk bermotif
             Canvas(Modifier.fillMaxWidth().height(180.dp).background(gradient)) {
@@ -860,7 +866,8 @@ private fun AddFriend(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp,
+            bottom = 24.dp + LocalFooterSpace.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. pencarian: aksi utama halaman ini

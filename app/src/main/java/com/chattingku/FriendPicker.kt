@@ -73,7 +73,7 @@ fun BoxScope.FriendButton(friends: List<User>, onChat: (User) -> Unit, onDetail:
     }
 
     Box(
-        Modifier.align(Alignment.BottomEnd).padding(20.dp).shadow(8.dp, CircleShape).size(58.dp)
+        Modifier.align(Alignment.BottomEnd).padding(bottom = LocalFooterSpace.current).padding(20.dp).shadow(8.dp, CircleShape).size(58.dp)
             .clip(CircleShape).background(brandBrush).clickable { open = true },
         contentAlignment = Alignment.Center
     ) { Icon(Icons.Filled.Person, "Daftar teman", Modifier.size(28.dp), Color.White) }
