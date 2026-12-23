@@ -318,9 +318,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         )
         replyTo?.let { data["replyId"] = it.id }
         val message = ref.document()
+        ChatRepository.unsent[message.id] = true
         message.setL(data, "PM/kirim-pesan")
-            .addOnSuccessListener { sendPush(chatId, message.id) }
-            .addOnFailureListener { error = it.localizedMessage ?: "Gagal mengirim" }
+            .addOnSuccessListener { ChatRepository.unsent.remove(message.id); sendPush(chatId, message.id) }
+            .addOnFailureListener { ChatRepository.unsent.remove(message.id); error = it.localizedMessage ?: "Gagal mengirim" }
         text = ""
         replyTo = null
         ChatSounds.play(soundContext, ChatSound.SEND)
@@ -494,6 +495,8 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             msg, mine = msg.senderId == me, partner = partner,
                             first = older == null || older.senderId != msg.senderId || format(older.time, "d MMMM yyyy") != day,
                             status = when {
+                                msg.id in ChatRepository.unsent || msg.id == UPLOADING_VOICE_ID ||
+                                    msg.id == UPLOADING_IMAGE_ID -> -1
                                 msg.time.time <= readAt -> 2
                                 msg.time.time <= deliveredAt -> 1
                                 else -> 0
@@ -671,10 +674,12 @@ private fun MessageMeta(msg: Message, mine: Boolean, status: Int, faded: Color) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(format(msg.time, "HH:mm"), color = faded, fontSize = 12.sp, lineHeight = 14.sp)
         if (mine && !msg.deleted) {
-            // 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
+            // -1 = menunggu koneksi (loading), 0 = terkirim (1), 1 = sampai (2), 2 = dibaca (2 biru muda)
             val tint = if (status == 2) Color(0xFF7DF9FF) else faded
             Box(Modifier.padding(start = 3.dp).width(19.dp)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint)
+                if (status < 0) CircularProgressIndicator(
+                    Modifier.padding(start = 2.dp).size(11.dp), color = faded, strokeWidth = 1.5.dp
+                ) else Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint)
                 if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(13.dp), tint)
             }
         }

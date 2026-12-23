@@ -82,6 +82,13 @@ object ChatRepository {
     var version by mutableIntStateOf(0)
         private set
 
+    // id pesan yang belum diterima server (mis. tidak ada koneksi): ditampilkan ikon loading
+    val unsent = mutableStateMapOf<String, Boolean>()
+
+    private fun track(docs: List<DocumentSnapshot>) = docs.forEach {
+        if (it.metadata.hasPendingWrites()) unsent[it.id] = true else unsent.remove(it.id)
+    }
+
     @Synchronized
     private fun db(context: Context) =
         store ?: MessageStore(context.applicationContext).also { store = it }
@@ -175,6 +182,7 @@ object ChatRepository {
             if (e != null) onError(e.localizedMessage ?: "Gagal memuat")
             if (snap == null) return@listenL
             val (pending, saved) = snap.documents.partition { it.metadata.hasPendingWrites() }
+            track(snap.documents)
             // semua hasil snapshot, agar pesan tidak hilang sesaat selagi disimpan
             onPending(snap.documents.map { it.toMessage() })
             save(context, chat, saved.map { it.toMessage() })
@@ -216,7 +224,10 @@ object ChatRepository {
         lastFetchAt[chat] = time
         val newest = load(context, chat, 1).firstOrNull()?.time
         val request = if (newest == null) query(chat) else query(chat).whereGreaterThan("time", Timestamp(newest))
-        request.getL("Beranda/pesan-terbaru ($chat)").addOnSuccessListener { snap -> save(context, chat, snap.documents.map { it.toMessage() }) }
+        request.getL("Beranda/pesan-terbaru ($chat)").addOnSuccessListener { snap ->
+            track(snap.documents)
+            save(context, chat, snap.documents.map { it.toMessage() })
+        }
     }
 
     private var backupTried = false

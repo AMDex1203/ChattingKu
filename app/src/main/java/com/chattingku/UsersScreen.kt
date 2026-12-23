@@ -473,12 +473,14 @@ private data class ChatInfo(
     val mine: Boolean = false, val status: Int = 0
 )
 
-// 0 = terkirim (1 centang), 1 = sampai (2 centang), 2 = dibaca (2 centang biru)
+// -1 = menunggu koneksi (loading), 0 = terkirim (1 centang), 1 = sampai (2 centang), 2 = dibaca (2 centang biru)
 @Composable
 private fun SentTicks(status: Int) {
     val tint = if (status == 2) Color(0xFF1D9BF0) else muted
     Box(Modifier.padding(end = 4.dp).width(20.dp)) {
-        Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
+        if (status < 0) CircularProgressIndicator(
+            Modifier.padding(start = 2.dp).size(11.dp), color = muted, strokeWidth = 1.5.dp
+        ) else Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
         if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(14.dp), tint)
     }
 }
@@ -533,6 +535,7 @@ private fun chatInfo(me: String, other: String): ChatInfo {
     val lastTime = last?.time?.time ?: 0L
     val mine = last != null && last.senderId == me && !last.deleted
     val status = when {
+        last != null && last.id in ChatRepository.unsent -> -1
         lastTime <= otherRead -> 2
         lastTime <= otherDelivered -> 1
         else -> 0
