@@ -22,6 +22,10 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Search
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -313,7 +317,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
         }
         if (lastTab == 0) FriendButton(friends, onOpen) { selectedId = it }
         val selected = users.firstOrNull { it.id == selectedId }
-        DetailSheet(selected, selected?.let { friendSince[it.id] }, selected?.id in friendSince,
+        if (selected != null) DetailPage(selected, friendSince[selected.id], selected.id in friendSince,
             onClose = { selectedId = null },
             onAction = { u ->
                 if (u.id in friendSince) {
@@ -327,40 +331,67 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
     }
 }
 
+// Detail profil sebagai halaman penuh yang masuk dari kanan (bukan modal)
 @Composable
-private fun BoxScope.DetailSheet(
-    user: User?, since: Date?, isFriend: Boolean, onClose: () -> Unit, onAction: (User) -> Unit
+private fun DetailPage(
+    user: User, since: Date?, isFriend: Boolean, onClose: () -> Unit, onAction: (User) -> Unit
 ) {
-    var shown by remember { mutableStateOf(user) }
-    if (user != null) shown = user
-    BackHandler(user != null, onClose)
-    AnimatedVisibility(user != null, enter = fadeIn(), exit = fadeOut()) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
-            .pointerInput(Unit) { detectTapGestures { onClose() } })
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    // diukur di jendela utama, karena di dalam dialog nilainya bisa nol
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    fun close() {
+        scope.launch {
+            progress.animateTo(0f, tween(300, easing = FastOutLinearInEasing))
+            onClose()
+        }
     }
-    AnimatedVisibility(
-        user != null, Modifier.align(Alignment.BottomCenter),
-        enter = slideInVertically { it }, exit = slideOutVertically { it }
+
+    Dialog(
+        onDismissRequest = { close() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        shown?.let { u ->
+        FullScreenDialog()
+        BackHandler { close() }
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            progress.animateTo(1f, tween(350, easing = LinearOutSlowInEasing))
+        }
+        Column(
+            Modifier.fillMaxSize().graphicsLayer { translationX = (1f - progress.value) * size.width }
+                .background(Color.White)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().background(gradient).padding(top = top).height(60.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton({ close() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                }
+                Text("Info profil", Modifier.padding(start = 6.dp), color = Color.White,
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(Color.White).pointerInput(Unit) { detectTapGestures {} }.padding(24.dp),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(24.dp).padding(bottom = bottom),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Avatar(u, 96)
+                Avatar(user, 140)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(u.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    VerifiedBadge(u.id)
+                    Text(user.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    VerifiedBadge(user.id)
                 }
-                InfoCard("About", u.about.ifBlank { DEFAULT_ABOUT })
+                InfoCard("About", user.about.ifBlank { DEFAULT_ABOUT })
                 val now = rememberNow()
-                InfoCard("Status online", if (isOnline(u, now)) "Online"
-                    else lastOnlineText(u, now) ?: "Offline")
+                InfoCard("Status online", if (isOnline(user, now)) "Online"
+                    else lastOnlineText(user, now) ?: "Offline")
                 InfoCard("Status pertemanan", if (!isFriend) "Belum berteman"
                     else since?.let { "Berteman sejak " + format(it, "d MMMM yyyy") } ?: "Teman")
-                Button({ onAction(u) }, Modifier.fillMaxWidth().height(50.dp)) {
+                Button({ onAction(user) }, Modifier.fillMaxWidth().height(50.dp)) {
                     Text(if (isFriend) "Kirim Pesan" else "Tambah Teman")
                 }
             }
