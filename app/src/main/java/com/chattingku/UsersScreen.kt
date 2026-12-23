@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Search
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -374,27 +376,104 @@ private fun DetailPage(
                 Text("Info profil", Modifier.padding(start = 6.dp), color = Color.White,
                     fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val me = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+            val chat = listOf(me, user.id).sorted().joinToString("_")
+            val blocked = ChatBlocks.isBlocked(context, chat)
+            var confirmBlock by remember { mutableStateOf(false) }
+            var reporting by remember { mutableStateOf(false) }
+            val danger = Color(0xFFD93025)
+            fun toast(text: String) =
+                android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+
+            // gaya WhatsApp: bagian putih selebar layar, dipisah jeda abu-abu
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                    .padding(24.dp).padding(bottom = bottom),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                Modifier.weight(1f).fillMaxWidth().background(Color(0xFFF1F2F4))
+                    .verticalScroll(rememberScrollState()).padding(bottom = bottom + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Avatar(user, 140)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(user.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    VerifiedBadge(user.id)
+                Column(
+                    Modifier.fillMaxWidth().background(Color.White).padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Avatar(user, 128)
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(user.name, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                        VerifiedBadge(user.id)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    OutlinedButton({ onAction(user) }, shape = RoundedCornerShape(12.dp)) {
+                        Icon(if (isFriend) Icons.AutoMirrored.Filled.Send else Icons.Filled.Add, null,
+                            Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isFriend) "Kirim Pesan" else "Tambah Teman")
+                    }
                 }
-                InfoCard("About", user.about.ifBlank { DEFAULT_ABOUT })
-                val now = rememberNow()
-                InfoCard("Status online", if (isOnline(user, now)) "Online"
-                    else lastOnlineText(user, now) ?: "Offline")
-                InfoCard("Status pertemanan", if (!isFriend) "Belum berteman"
-                    else since?.let { "Berteman sejak " + format(it, "d MMMM yyyy") } ?: "Teman")
-                Button({ onAction(user) }, Modifier.fillMaxWidth().height(50.dp)) {
-                    Text(if (isFriend) "Kirim Pesan" else "Tambah Teman")
+                Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp)) {
+                    Column(Modifier.padding(vertical = 16.dp)) {
+                        Text(user.about.ifBlank { DEFAULT_ABOUT }, fontSize = 16.sp)
+                        Text("About", color = muted, fontSize = 13.sp)
+                    }
+                    HorizontalDivider(color = Color(0xFFE9EAEC))
+                    Column(Modifier.padding(vertical = 16.dp)) {
+                        Text(if (!isFriend) "Belum berteman"
+                            else since?.let { format(it, "d MMMM yyyy") } ?: "Teman", fontSize = 16.sp)
+                        Text(if (isFriend) "Berteman sejak" else "Status pertemanan",
+                            color = muted, fontSize = 13.sp)
+                    }
+                }
+                Column(Modifier.fillMaxWidth().background(Color.White)) {
+                    @Composable
+                    fun DangerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, click: () -> Unit) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClick = click).padding(20.dp, 17.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(icon, null, Modifier.size(22.dp), tint = danger)
+                            Spacer(Modifier.width(20.dp))
+                            Text(label, color = danger, fontSize = 16.sp)
+                        }
+                    }
+                    DangerRow(Icons.Filled.Lock, (if (blocked) "Buka blokir " else "Blokir ") + user.name) {
+                        if (blocked) ChatBlocks.unblock(context, chat) else confirmBlock = true
+                    }
+                    DangerRow(Icons.Filled.Warning, "Laporkan " + user.name) { reporting = true }
                 }
             }
+
+            if (confirmBlock) AlertDialog(
+                onDismissRequest = { confirmBlock = false },
+                title = { Text("Blokir ${user.name}?") },
+                text = { Text("Anda tidak akan menerima notifikasi atau melihat pesan baru dari kontak ini, " +
+                    "dan tidak bisa mengirim pesan sampai blokir dibuka. Pemblokiran hanya berlaku di HP ini.") },
+                confirmButton = {
+                    TextButton({ ChatBlocks.block(context, chat, user.id); confirmBlock = false }) {
+                        Text("Blokir", color = danger)
+                    }
+                },
+                dismissButton = { TextButton({ confirmBlock = false }) { Text("Batal") } }
+            )
+            if (reporting) AlertDialog(
+                onDismissRequest = { reporting = false },
+                title = { Text("Laporkan ${user.name}") },
+                text = {
+                    Column {
+                        listOf("Spam", "Konten tidak pantas", "Pelecehan", "Penipuan", "Akun palsu").forEach { reason ->
+                            TextButton({
+                                reporting = false
+                                FirebaseFirestore.getInstance().collection("reports").addL(mapOf(
+                                    "from" to me, "about" to user.id, "reason" to reason,
+                                    "time" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                ), "Profil/laporkan-akun")
+                                    .addOnSuccessListener { toast("Laporan terkirim") }
+                                    .addOnFailureListener { toast("Gagal melapor") }
+                            }) { Text(reason) }
+                        }
+                    }
+                },
+                confirmButton = { TextButton({ reporting = false }) { Text("Batal") } }
+            )
         }
     }
 }
@@ -457,14 +536,6 @@ fun PersonCard(
             trailing()
         }
         HorizontalDivider(Modifier.padding(start = 80.dp), color = Color(0xFFEDEFF3))
-    }
-}
-
-@Composable
-private fun InfoCard(label: String, value: String) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(pageColor).padding(16.dp)) {
-        Text(label, color = muted, fontSize = 12.sp)
-        Text(value)
     }
 }
 
