@@ -1,6 +1,11 @@
 package com.chattingku
 
 import android.content.Context
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import kotlinx.coroutines.launch
@@ -172,39 +177,84 @@ fun UpdateDialog() {
 
     val busy = progress
     val ready = apk
-    AlertDialog(
-        // wajib: tidak bisa ditutup dengan tombol kembali atau ketuk di luar
+    val brand = Brush.linearGradient(listOf(Color(0xFF00B4FF), Color(0xFF0072FF), Color(0xFF6A5BFF)))
+    val muted = Color(0xFF6B7280)
+    // GitHub memotong judul commit yang panjang dengan "…" lalu menyambungnya di paragraf berikut
+    val notes = info.notes.replace("\r", "").replace(Regex("…\n+…"), "").trim()
+
+    // wajib: tidak bisa ditutup dengan tombol kembali atau ketuk di luar
+    Dialog(
         onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        icon = { Image(painterResource(R.drawable.logo), null, Modifier.size(64.dp).clip(CircleShape)) },
-        title = { Text(if (busy != null) "Mengunduh update" else "Update wajib") },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                Text("Pasang ChattingKu versi 1.0.${info.version} untuk melanjutkan.", fontWeight = FontWeight.SemiBold)
-                if (busy != null) {
-                    Spacer(Modifier.height(16.dp))
-                    LoadingBar(busy)
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
-                        Text("${(busy * 100).toInt()}%", color = Color(0xFF0072FF), fontWeight = FontWeight.Bold)
-                        Text(sizeText, color = Color(0xFF6B7280), fontSize = 13.sp)
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            Modifier.padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 420.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp), color = Color.White
+        ) {
+            // seluruh isi bisa digulir, jadi catatan sepanjang apa pun tetap terbaca
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(
+                    Modifier.fillMaxWidth().background(brand).padding(20.dp, 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(80.dp).clip(CircleShape).background(Color.White).padding(4.dp)) {
+                        Image(painterResource(R.drawable.logo), null, Modifier.fillMaxSize().clip(CircleShape))
                     }
-                } else if (ready != null) Text("Unduhan selesai. Ketuk Pasang untuk melanjutkan.")
-                else if (info.notes.isNotBlank()) Text(info.notes, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                if (failed.isNotEmpty()) Text(failed, color = Color.Red)
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        if (busy != null) "Sedang mengunduh…" else if (ready != null) "Siap dipasang"
+                        else "Versi baru sudah hadir!",
+                        color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "1.0.${BuildConfig.VERSION_CODE}  →  1.0.${info.version}",
+                        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f))
+                            .padding(14.dp, 5.dp),
+                        color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (busy != null) {
+                        LoadingBar(busy)
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text("${(busy * 100).toInt()}%", color = Color(0xFF0072FF), fontWeight = FontWeight.Bold)
+                            Text(sizeText, color = muted, fontSize = 13.sp)
+                        }
+                        Text("Jangan tutup aplikasi sampai unduhan selesai.", color = muted, fontSize = 13.sp)
+                    } else {
+                        Text(
+                            if (ready != null) "Unduhan selesai. Tinggal pasang, chat Anda tetap aman."
+                            else "Perbarui ChattingKu untuk lanjut mengobrol.",
+                            color = muted, fontSize = 14.sp
+                        )
+                        if (notes.isNotBlank()) Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFFF3F6FC)).padding(16.dp)
+                        ) {
+                            Text("Apa yang baru", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(notes, fontSize = 14.sp, lineHeight = 21.sp, color = Color(0xFF374151))
+                        }
+                        if (failed.isNotEmpty()) Text(failed, color = Color(0xFFB91C1C), fontSize = 14.sp)
+                        Button({
+                            if (ready != null && ready.exists()) install(context, ready)
+                            else downloadUpdate(context, info)
+                        }, Modifier.fillMaxWidth().height(50.dp)) {
+                            Text(if (ready != null) "Pasang sekarang" else if (failed.isNotEmpty()) "Coba lagi"
+                                else "Perbarui sekarang", fontWeight = FontWeight.Bold)
+                        }
+                        // cadangan bila unduhan di aplikasi gagal, agar pengguna tidak terkunci
+                        if (failed.isNotEmpty()) TextButton({
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
+                        }, Modifier.fillMaxWidth()) { Text("Unduh lewat browser") }
+                    }
+                }
             }
-        },
-        confirmButton = {
-            if (busy == null) Button({
-                if (ready != null && ready.exists()) install(context, ready) else downloadUpdate(context, info)
-            }) { Text(if (ready != null) "Pasang" else if (failed.isNotEmpty()) "Coba lagi" else "Update") }
-        },
-        // cadangan bila unduhan di aplikasi gagal, agar pengguna tidak terkunci
-        dismissButton = {
-            if (failed.isNotEmpty() && busy == null) TextButton({
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
-            }) { Text("Lewat browser") }
         }
-    )
+    }
 }
 
 // Baris pesan update di daftar chat
