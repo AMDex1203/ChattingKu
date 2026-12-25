@@ -55,7 +55,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal data class Status(val text: String, val time: Date, val media: String, val video: Boolean)
+internal data class Status(val text: String, val time: Date, val media: String, val video: Boolean, val color: Int = 0)
 
 private const val DAY = 86_400_000L
 private const val MAX_BYTES = 20 * 1024 * 1024
@@ -70,6 +70,7 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
     var viewing by remember { mutableStateOf<User?>(null) }
     var picked by remember { mutableStateOf<Uri?>(null) }
     var input by remember { mutableStateOf("") }
+    var color by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val ids = friends.map { it.id } + myself.id
@@ -90,7 +91,8 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
         val time = snap?.getTimestamp("time", com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()
         statuses = if ((text.isNotBlank() || media.isNotEmpty()) && time != null &&
             System.currentTimeMillis() - time.time < DAY
-        ) statuses + (id to Status(text, time, media, snap?.getBoolean("video") == true)) else statuses - id
+        ) statuses + (id to Status(text, time, media, snap?.getBoolean("video") == true,
+            snap?.getLong("color")?.toInt() ?: 0)) else statuses - id
     }
     // status teman: dibaca sekali per muat ulang, tanpa listener
     LaunchedEffect(ids, HomeRefresh.tick) {
@@ -114,7 +116,8 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val data = mutableMapOf<String, Any>("text" to input.trim(), "time" to FieldValue.serverTimestamp())
+                    val data = mutableMapOf<String, Any>("text" to input.trim(), "time" to FieldValue.serverTimestamp(),
+                        "color" to color)
                     if (uri != null) {
                         val video = context.contentResolver.getType(uri)?.startsWith("video") == true
                         data["media"] = upload(context, uri, video)
@@ -169,25 +172,12 @@ fun StatusPage(myself: User, friends: List<User>, onOpen: (User) -> Unit) {
         }
     }
 
-    if (editing) AlertDialog(
-        onDismissRequest = { if (!busy) editing = false },
-        title = { Text("Status saya") },
-        text = {
-            Column {
-                OutlinedTextField(input, { input = it.take(200) },
-                    placeholder = { Text("Tulis status atau keterangan") }, maxLines = 4)
-                OutlinedButton({
-                    picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo))
-                }, enabled = !busy) { Text(if (picked == null) "Pilih foto / video" else "Media dipilih ✓ (ganti)") }
-                Text("Terhapus otomatis setelah 24 jam. Video dikompres sebelum diunggah.", fontSize = 12.sp)
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                if (error.isNotEmpty()) Text(error, color = Color.Red)
-            }
-        },
-        confirmButton = {
-            Button({ share() }, enabled = !busy && (input.isNotBlank() || picked != null)) { Text("Bagikan") }
-        },
-        dismissButton = { TextButton({ editing = false }, enabled = !busy) { Text("Batal") } }
+    if (editing) StatusComposer(
+        input, { input = it.take(200) }, picked, color, busy, error,
+        onColor = { color = (color + 1) % STATUS_COLORS.size },
+        onPick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) },
+        onRemoveMedia = { picked = null; error = "" },
+        onSend = { share() }, onClose = { editing = false }
     )
 }
 
@@ -210,7 +200,7 @@ private fun StatusCard(
         }
     }
     val back = if (status == null) Brush.verticalGradient(listOf(Color.White, Color(0xFFE3ECF7)))
-        else Brush.verticalGradient(listOf(Color(0xFF00B4FF), Color(0xFF6A5BFF)))
+        else Brush.verticalGradient(listOf(statusColor(status.color), statusColor(status.color)))
     Box(Modifier.size(108.dp, 180.dp).clip(RoundedCornerShape(20.dp)).background(back).clickable(onClick = onClick)) {
         thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         if (status != null) {

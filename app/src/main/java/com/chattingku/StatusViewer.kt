@@ -180,7 +180,7 @@ internal fun StatusViewer(
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         FullScreenDialog()
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().background(if (status.media.isEmpty()) statusColor(status.color) else Color.Black)) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val ready = file
                 if (status.media.isEmpty()) Text(status.text, Modifier.padding(24.dp),
