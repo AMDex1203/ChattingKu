@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
@@ -19,14 +18,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,7 +99,7 @@ private fun AccountPage(
             Modifier.fillMaxWidth().background(brandBrush).height(64.dp + top).padding(top = top).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
+            IconButton(onBack) { Icon(Fa.ArrowBack, "Kembali", tint = Color.White) }
             Text("Akun", Modifier.padding(start = 6.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         // Baris dibagi rata mengisi tinggi layar sampai ke bawah, seperti halaman Akun WhatsApp.
@@ -123,12 +114,12 @@ private fun AccountPage(
                 SectionDivider()
                 SectionLabel("Login dan keamanan")
                 AccountRow(KeyIcon, "Passkey", height = rowHeight, enabled = false)
-                AccountRow(Icons.Filled.Lock, "Password", "Ubah password", height = rowHeight) { changePassword = true }
-                AccountRow(Icons.Filled.Email, "Alamat email", maskedEmail, height = rowHeight, enabled = false)
+                AccountRow(Fa.Lock, "Password", "Ubah password", height = rowHeight) { changePassword = true }
+                AccountRow(Fa.Email, "Alamat email", maskedEmail, height = rowHeight, enabled = false)
                 AccountRow(LockCheckIcon, "Verifikasi dua langkah", height = rowHeight, enabled = false)
                 AccountRow(ShieldAlertIcon, "Notifikasi keamanan", height = rowHeight, enabled = false)
                 SectionDivider()
-                AccountRow(Icons.AutoMirrored.Filled.ExitToApp, "Keluar", "Keluar dari akun ini",
+                AccountRow(Fa.ExitToApp, "Keluar", "Keluar dari akun ini",
                     height = rowHeight, danger = true, onClick = onLogout)
             }
         }
@@ -253,7 +244,7 @@ private fun ChangePasswordPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton({ close() }, enabled = !loading) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                    Icon(Fa.ArrowBack, "Kembali", tint = Color.White)
                 }
                 Text("Ubah password", Modifier.padding(start = 6.dp), color = Color.White,
                     fontSize = 20.sp, fontWeight = FontWeight.Bold)

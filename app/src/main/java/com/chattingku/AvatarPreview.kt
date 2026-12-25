@@ -11,8 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -146,7 +144,7 @@ fun AvatarPreview(user: User, origin: Rect, onMessage: () -> Unit, onInfo: () ->
                         Icon(ChatBubbleIcon, "Kirim pesan", Modifier.size(24.dp), tint = Color(0xFF0072FF))
                     }
                     IconButton({ close(onInfo) }) {
-                        Icon(Icons.Filled.Info, "Info", Modifier.size(24.dp), tint = Color(0xFF0072FF))
+                        Icon(Fa.Info, "Info", Modifier.size(24.dp), tint = Color(0xFF0072FF))
                     }
                 }
             }

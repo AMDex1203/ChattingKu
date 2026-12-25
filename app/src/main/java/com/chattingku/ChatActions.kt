@@ -5,10 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,15 +47,7 @@ object ChatPrefs {
 
 @Composable
 fun PinIcon(color: Color, size: Dp) {
-    Canvas(Modifier.size(size).semantics { contentDescription = "Sematkan" }) {
-        val w = this.size.width
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float, thick: Float) =
-            drawLine(color, Offset(w * x1, w * y1), Offset(w * x2, w * y2), w * thick, StrokeCap.Round)
-        line(0.32f, 0.14f, 0.68f, 0.14f, 0.1f)
-        line(0.5f, 0.18f, 0.5f, 0.52f, 0.28f)
-        line(0.24f, 0.6f, 0.76f, 0.6f, 0.12f)
-        line(0.5f, 0.64f, 0.5f, 0.92f, 0.08f)
-    }
+    androidx.compose.material3.Icon(Fa.Pin, "Sematkan", Modifier.size(size), color)
 }
 
 // Menu di atas saat satu chat ditahan
@@ -75,13 +63,13 @@ fun SelectionBar(me: String, other: User, onDone: () -> Unit) {
             .height(60.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onDone) { Icon(Icons.Filled.ArrowBack, "Batal", tint = Color.White) }
+        IconButton(onDone) { Icon(Fa.ArrowBack, "Batal", tint = Color.White) }
         Text("1", Modifier.weight(1f).padding(start = 12.dp), color = Color.White,
             fontSize = 21.sp, fontWeight = FontWeight.Bold)
         IconButton({ ChatPrefs.togglePin(context, chat); onDone() }) { PinIcon(Color.White, 24.dp) }
-        IconButton({ confirm = "delete" }) { Icon(Icons.Filled.Delete, "Hapus chat", tint = Color.White) }
+        IconButton({ confirm = "delete" }) { Icon(Fa.Delete, "Hapus chat", tint = Color.White) }
         Box {
-            IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
+            IconButton({ menu = true }) { Icon(Fa.MoreVert, "Menu", tint = Color.White) }
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Bersihkan chat") }, { menu = false; confirm = "clear" })
             }

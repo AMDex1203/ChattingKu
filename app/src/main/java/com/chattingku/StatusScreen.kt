@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
@@ -26,8 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -232,7 +229,7 @@ private fun StatusCard(
                 Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape)
                     .background(Color(0xFF25D366)).clickable(onClick = onAdd),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.Add, "Tambah status", Modifier.size(18.dp), Color.White) }
+            ) { Icon(Fa.Add, "Tambah status", Modifier.size(18.dp), Color.White) }
         }
         Text(label, Modifier.align(Alignment.BottomStart).padding(10.dp),
             color = if (status == null) Color.Black else Color.White,

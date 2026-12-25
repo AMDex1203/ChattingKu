@@ -82,7 +82,7 @@ fun EmojiPanel(onPick: (String) -> Unit, onDelete: () -> Unit) {
                 ) { Text(icon, fontSize = 20.sp) }
             }
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
-                Text("⌫", fontSize = 22.sp, color = Color(0xFF6B7280))
+                androidx.compose.material3.Icon(Fa.Backspace, "Hapus", Modifier.size(22.dp), Color(0xFF6B7280))
             }
         }
     }
@@ -91,18 +91,5 @@ fun EmojiPanel(onPick: (String) -> Unit, onDelete: () -> Unit) {
 // Ikon di dalam kolom pesan: wajah senyum, atau papan ketik saat panel terbuka
 @Composable
 fun EmojiToggleIcon(panelOpen: Boolean, color: Color) {
-    Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        val line = Stroke(w * 0.08f, cap = StrokeCap.Round)
-        if (panelOpen) {
-            drawRoundRect(color, Offset(w * 0.06f, w * 0.2f), Size(w * 0.88f, w * 0.6f), CornerRadius(w * 0.12f), style = line)
-            listOf(0.25f, 0.42f, 0.58f, 0.75f).forEach { drawCircle(color, w * 0.04f, Offset(w * it, w * 0.4f)) }
-            drawLine(color, Offset(w * 0.3f, w * 0.64f), Offset(w * 0.7f, w * 0.64f), w * 0.08f, StrokeCap.Round)
-        } else {
-            drawCircle(color, w * 0.42f, Offset(w / 2, w / 2), style = line)
-            drawCircle(color, w * 0.055f, Offset(w * 0.37f, w * 0.4f))
-            drawCircle(color, w * 0.055f, Offset(w * 0.63f, w * 0.4f))
-            drawArc(color, 20f, 140f, false, Offset(w * 0.28f, w * 0.3f), Size(w * 0.44f, w * 0.42f), style = line)
-        }
-    }
+    androidx.compose.material3.Icon(if (panelOpen) Fa.Keyboard else Fa.Smile, null, Modifier.size(24.dp), color)
 }

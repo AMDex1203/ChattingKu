@@ -7,11 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -108,12 +103,12 @@ fun ChatOverflowMenu(
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text("More") }, onClick = { more = true },
-                trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                trailingIcon = { Icon(Fa.KeyboardArrowRight, null) }
             )
         } else {
             DropdownMenuItem(
                 text = { Text("More") }, onClick = { more = false },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+                leadingIcon = { Icon(Fa.ArrowBack, "Kembali") }
             )
             HorizontalDivider()
             DropdownMenuItem(text = { Text("Clear Chat") }, onClick = { onDismiss(); onClear() })
@@ -135,7 +130,7 @@ fun ChatSearchBar(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Tutup pencarian", tint = Color.White) }
+        IconButton(onClose) { Icon(Fa.ArrowBack, "Tutup pencarian", tint = Color.White) }
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text("Search…", color = Color.White.copy(alpha = 0.7f), fontSize = 17.sp)
             BasicTextField(
@@ -149,8 +144,8 @@ fun ChatSearchBar(
             color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp)
         )
         val tint = Color.White.copy(alpha = if (total > 0) 1f else 0.4f)
-        IconButton(onPrev, enabled = total > 0) { Icon(Icons.Filled.KeyboardArrowUp, "Pesan lebih lama", tint = tint) }
-        IconButton(onNext, enabled = total > 0) { Icon(Icons.Filled.KeyboardArrowDown, "Pesan lebih baru", tint = tint) }
+        IconButton(onPrev, enabled = total > 0) { Icon(Fa.KeyboardArrowUp, "Pesan lebih lama", tint = tint) }
+        IconButton(onNext, enabled = total > 0) { Icon(Fa.KeyboardArrowDown, "Pesan lebih baru", tint = tint) }
     }
 }
 

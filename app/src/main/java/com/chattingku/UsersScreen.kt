@@ -2,7 +2,6 @@
 
 package com.chattingku
 
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.ui.draw.drawBehind
@@ -13,18 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Search
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
@@ -50,14 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -250,7 +230,7 @@ fun UsersScreen(me: String, onOpen: (User) -> Unit) {
                     Modifier.weight(1f), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold
                 )
                 if (lastTab == 0) IconButton({ searching = !searching; query = "" }) {
-                    Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                    Icon(if (searching) Fa.Close else Fa.Search,
                         "Cari", tint = Color.White)
                 }
                 Box(Modifier.padding(horizontal = 6.dp).clip(CircleShape).background(Color.White)
@@ -374,7 +354,7 @@ private fun DetailPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton({ close() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                    Icon(Fa.ArrowBack, "Kembali", tint = Color.White)
                 }
                 Text("Info profil", Modifier.padding(start = 6.dp), color = Color.White,
                     fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -407,7 +387,7 @@ private fun DetailPage(
                     }
                     Spacer(Modifier.height(18.dp))
                     OutlinedButton({ onAction(user) }, shape = RoundedCornerShape(12.dp)) {
-                        Icon(if (isFriend) Icons.AutoMirrored.Filled.Send else Icons.Filled.Add, null,
+                        Icon(if (isFriend) Fa.Send else Fa.Add, null,
                             Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(if (isFriend) "Kirim Pesan" else "Tambah Teman")
@@ -438,10 +418,10 @@ private fun DetailPage(
                             Text(label, color = danger, fontSize = 16.sp)
                         }
                     }
-                    DangerRow(Icons.Filled.Lock, (if (blocked) "Buka blokir " else "Blokir ") + user.name) {
+                    DangerRow(Fa.Lock, (if (blocked) "Buka blokir " else "Blokir ") + user.name) {
                         if (blocked) ChatBlocks.unblock(context, chat) else confirmBlock = true
                     }
-                    DangerRow(Icons.Filled.Warning, "Laporkan " + user.name) { reporting = true }
+                    DangerRow(Fa.Warning, "Laporkan " + user.name) { reporting = true }
                 }
             }
 
@@ -557,8 +537,8 @@ private fun SentTicks(status: Int) {
     Box(Modifier.padding(end = 4.dp).width(20.dp)) {
         if (status < 0) CircularProgressIndicator(
             Modifier.padding(start = 2.dp).size(11.dp), color = muted, strokeWidth = 1.5.dp
-        ) else Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint)
-        if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(14.dp), tint)
+        ) else Icon(Fa.Check, null, Modifier.size(14.dp), tint)
+        if (status > 0) Icon(Fa.Check, null, Modifier.padding(start = 5.dp).size(14.dp), tint)
     }
 }
 
@@ -705,8 +685,8 @@ private fun Profile(user: User, username: String) {
                 }
             }
             Row(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)) {
-                IconButton(::share) { Icon(Icons.Filled.Share, "Bagikan", tint = Color.White) }
-                IconButton({ editing = true }) { Icon(Icons.Filled.Edit, "Edit", tint = Color.White) }
+                IconButton(::share) { Icon(Fa.Share, "Bagikan", tint = Color.White) }
+                IconButton({ editing = true }) { Icon(Fa.Edit, "Edit", tint = Color.White) }
             }
             Column(
                 Modifier.fillMaxWidth().padding(top = 72.dp),
@@ -723,7 +703,7 @@ private fun Profile(user: User, username: String) {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }) {
                     Box(Modifier.clip(CircleShape).background(Color.White).padding(4.dp)) { Avatar(user, 128) }
-                    Icon(Icons.Filled.Add, "Ganti foto",
+                    Icon(Fa.Add, "Ganti foto",
                         Modifier.align(Alignment.BottomEnd).size(36.dp).clip(CircleShape)
                             .background(Color(0xFF0072FF)).padding(6.dp), tint = Color.White)
                 }
@@ -738,12 +718,12 @@ private fun Profile(user: User, username: String) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        MenuRow(Icons.Filled.Person, "Akun", "Password, keamanan, dan keluar") { account = true }
-        MenuRow(Icons.Filled.Lock, "Privasi", "Siapa yang bisa melihat data Anda") { privacy = true }
-        MenuRow(Icons.Filled.Notifications, "Notifikasi", "Suara dan izin notifikasi") { notificationSettings() }
-        MenuRow(Icons.Filled.Star, "Subscription", "Buka fitur ChattingKu yang lebih lengkap") { subscription = true }
-        MenuRow(Icons.Filled.Share, "Undang teman", "Bagikan link unduhan ChattingKu") { share() }
-        MenuRow(Icons.Filled.Info, "Tentang aplikasi", "ChattingKu versi ${BuildConfig.VERSION_NAME}") {}
+        MenuRow(Fa.Person, "Akun", "Password, keamanan, dan keluar") { account = true }
+        MenuRow(Fa.Lock, "Privasi", "Siapa yang bisa melihat data Anda") { privacy = true }
+        MenuRow(Fa.Notifications, "Notifikasi", "Suara dan izin notifikasi") { notificationSettings() }
+        MenuRow(Fa.Star, "Subscription", "Buka fitur ChattingKu yang lebih lengkap") { subscription = true }
+        MenuRow(Fa.Share, "Undang teman", "Bagikan link unduhan ChattingKu") { share() }
+        MenuRow(Fa.Info, "Tentang aplikasi", "ChattingKu versi ${BuildConfig.VERSION_NAME}") {}
     }
 
     // panel Akun (password dan keluar), masuk dari kanan seperti Daftar Teman
@@ -877,7 +857,7 @@ private fun AddFriend(
                     .padding(start = 16.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Search, null, tint = muted)
+                Icon(Fa.Search, null, tint = muted)
                 Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                     if (input.isEmpty()) Text("Cari username teman", color = muted.copy(alpha = 0.8f), fontSize = 16.sp)
                     androidx.compose.foundation.text.BasicTextField(
@@ -937,7 +917,7 @@ private fun AddFriend(
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, "Tambahkan saya di ChattingKu: @$myUsername")
                         context.startActivity(Intent.createChooser(send, "Bagikan username"))
-                    }) { Icon(Icons.Filled.Share, "Bagikan", tint = brand) }
+                    }) { Icon(Fa.Share, "Bagikan", tint = brand) }
                 }
             }
             if (myUsername.isEmpty()) Text(

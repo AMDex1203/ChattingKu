@@ -17,11 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloat
@@ -268,13 +263,7 @@ fun rememberVoiceRecorder(me: String, chatId: String): Pair<VoiceRecorder, () ->
 
 @Composable
 fun MicIcon(color: Color, iconSize: androidx.compose.ui.unit.Dp = 24.dp) {
-    Canvas(Modifier.size(iconSize)) {
-        val w = size.width
-        val line = Stroke(w * 0.09f)
-        drawRoundRect(color, Offset(w * 0.36f, w * 0.06f), Size(w * 0.28f, w * 0.52f), CornerRadius(w * 0.14f))
-        drawArc(color, 0f, 180f, false, Offset(w * 0.22f, w * 0.18f), Size(w * 0.56f, w * 0.54f), style = line)
-        drawLine(color, Offset(w / 2, w * 0.72f), Offset(w / 2, w * 0.92f), w * 0.09f)
-    }
+    androidx.compose.material3.Icon(Fa.Mic, null, Modifier.size(iconSize), color)
 }
 
 // Baris saat merekam: buang, waktu, kirim
@@ -299,7 +288,7 @@ fun RecordingBar(recorder: VoiceRecorder) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton({ recorder.cancel() }, enabled = !recorder.busy) {
-                Icon(Icons.Filled.Delete, "Batalkan", tint = Color(0xFFEF4444))
+                Icon(Fa.Delete, "Batalkan", tint = Color(0xFFEF4444))
             }
             Text(
                 recorder.error.ifEmpty {
@@ -313,7 +302,7 @@ fun RecordingBar(recorder: VoiceRecorder) {
             Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF0072FF))
                 .clickable(enabled = !recorder.busy) { scope.launch { recorder.send() } },
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.AutoMirrored.Filled.Send, "Kirim", tint = Color.White) }
+        ) { Icon(Fa.Send, "Kirim", tint = Color.White) }
     }
 }
 
@@ -491,12 +480,8 @@ fun VoiceBubble(
                             drawArc(color, -90f + spin, maxOf(uploading, 0.1f) * 360f, false, topLeft, arc,
                                 style = Stroke(stroke, cap = StrokeCap.Round))
                         }
-                        Icon(Icons.Filled.KeyboardArrowUp, "Mengirim", Modifier.size(22.dp), color)
-                    } else if (playing) Canvas(Modifier.size(16.dp)) {
-                        val w = size.width
-                        drawRect(color, Offset(w * 0.1f, 0f), Size(w * 0.3f, w))
-                        drawRect(color, Offset(w * 0.6f, 0f), Size(w * 0.3f, w))
-                    } else Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(40.dp), color.copy(alpha = 0.9f))
+                        Icon(Fa.KeyboardArrowUp, "Mengirim", Modifier.size(22.dp), color)
+                    } else if (playing) Icon(Fa.Pause, "Jeda", Modifier.size(22.dp), color) else Icon(Fa.PlayArrow, "Putar", Modifier.size(30.dp), color.copy(alpha = 0.9f))
                 }
                 androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
                 Canvas(

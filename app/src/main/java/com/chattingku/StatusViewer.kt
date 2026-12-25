@@ -23,8 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -230,7 +228,7 @@ internal fun StatusViewer(
                     Text(user.name, Modifier.weight(1f).padding(start = 10.dp),
                         color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Box {
-                        IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
+                        IconButton({ menu = true }) { Icon(Fa.MoreVert, "Menu", tint = Color.White) }
                         DropdownMenu(menu, { menu = false }) {
                             fun close(action: () -> Unit): () -> Unit = { menu = false; action() }
                             if (mine) {
@@ -268,7 +266,7 @@ internal fun StatusViewer(
                             unfocusedPlaceholderColor = Color.LightGray,
                             focusedTextColor = Color.White, unfocusedTextColor = Color.White))
                     IconButton({ sendReply() }, enabled = reply.isNotBlank()) {
-                        Icon(Icons.Filled.Send, "Kirim", tint = Color.White)
+                        Icon(Fa.Send, "Kirim", tint = Color.White)
                     }
                 } else Text("︿\nBalas", Modifier.clickable { panel = "reply" }.padding(8.dp),
                     color = Color.White, textAlign = TextAlign.Center)
@@ -309,17 +307,5 @@ internal fun StatusViewer(
 
 @Composable
 private fun EyeIcon() {
-    Canvas(Modifier.size(24.dp).semantics { contentDescription = "Dilihat" }) {
-        val w = size.width
-        val h = size.height
-        val line = Stroke(w * 0.08f, cap = StrokeCap.Round)
-        val outline = Path().apply {
-            moveTo(w * 0.05f, h / 2)
-            quadraticBezierTo(w / 2, h * 0.05f, w * 0.95f, h / 2)
-            quadraticBezierTo(w / 2, h * 0.95f, w * 0.05f, h / 2)
-            close()
-        }
-        drawPath(outline, Color.White, style = line)
-        drawCircle(Color.White, w * 0.13f)
-    }
+    androidx.compose.material3.Icon(Fa.Eye, "Dilihat", Modifier.size(24.dp), Color.White)
 }

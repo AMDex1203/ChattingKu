@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -348,7 +346,7 @@ fun ImageBubble(
                     )
                 }
                 IconButton({ open = false }, Modifier.align(Alignment.TopStart).padding(top = topInset, start = 4.dp)) {
-                    Icon(Icons.Filled.Close, "Tutup", tint = Color.White)
+                    Icon(Fa.Close, "Tutup", tint = Color.White)
                 }
             }
         }

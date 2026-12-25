@@ -2,8 +2,6 @@
 
 package com.chattingku
 
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import kotlinx.coroutines.launch
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -26,10 +24,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.text.BasicTextField
@@ -360,7 +354,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                        Icon(Fa.ArrowBack, "Kembali", tint = Color.White)
                     }
                     Avatar(live, 42)
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
@@ -376,7 +370,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                     ComingSoonButton(CallIcon, "Telepon", Color.White)
                     ComingSoonButton(VideoCallIcon, "Video call", Color.White)
                     Box {
-                        IconButton({ menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Menu", tint = Color.White) }
+                        IconButton({ menuOpen = true }) { Icon(Fa.MoreVert, "Menu", tint = Color.White) }
                         ChatOverflowMenu(
                             menuOpen, blocked, { menuOpen = false },
                             onSearch = { searching = true },
@@ -403,7 +397,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                                     fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(preview(m), maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted)
                             }
-                            IconButton({ replyTo = null }) { Icon(Icons.Filled.Close, "Batal") }
+                            IconButton({ replyTo = null }) { Icon(Fa.Close, "Batal") }
                         }
                     }
                     if (voice.active) RecordingBar(voice) else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -459,7 +453,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                             .clickable { if (text.isBlank()) record() else send() },
                             contentAlignment = Alignment.Center) {
                             if (text.isBlank()) MicIcon(Color.White)
-                            else Icon(Icons.AutoMirrored.Filled.Send, "Kirim", tint = Color.White)
+                            else Icon(Fa.Send, "Kirim", tint = Color.White)
                         }
                     }
                     if (showEmoji && !voice.active) EmojiPanel(
@@ -679,8 +673,8 @@ private fun MessageMeta(msg: Message, mine: Boolean, status: Int, faded: Color) 
             Box(Modifier.padding(start = 3.dp).width(19.dp)) {
                 if (status < 0) CircularProgressIndicator(
                     Modifier.padding(start = 2.dp).size(11.dp), color = faded, strokeWidth = 1.5.dp
-                ) else Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint)
-                if (status > 0) Icon(Icons.Filled.Check, null, Modifier.padding(start = 5.dp).size(13.dp), tint)
+                ) else Icon(Fa.Check, null, Modifier.size(13.dp), tint)
+                if (status > 0) Icon(Fa.Check, null, Modifier.padding(start = 5.dp).size(13.dp), tint)
             }
         }
     }

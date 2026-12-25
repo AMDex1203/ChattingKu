@@ -12,11 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,7 +71,7 @@ fun BoxScope.FriendButton(friends: List<User>, onChat: (User) -> Unit, onDetail:
         Modifier.align(Alignment.BottomEnd).padding(bottom = LocalFooterSpace.current).padding(20.dp).shadow(8.dp, CircleShape).size(58.dp)
             .clip(CircleShape).background(brandBrush).clickable { open = true },
         contentAlignment = Alignment.Center
-    ) { Icon(Icons.Filled.Person, "Daftar teman", Modifier.size(28.dp), Color.White) }
+    ) { Icon(Fa.Person, "Daftar teman", Modifier.size(28.dp), Color.White) }
 
     if (open) Dialog(
         onDismissRequest = { close() },
@@ -119,7 +114,7 @@ private fun FriendPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton({ if (searching) { searching = false; query = "" } else onBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White)
+                Icon(Fa.ArrowBack, "Kembali", tint = Color.White)
             }
             if (searching) BasicTextField(
                 query, { query = it }, Modifier.weight(1f).padding(horizontal = 6.dp), singleLine = true,
@@ -136,7 +131,7 @@ private fun FriendPage(
                 Text("${friends.size} teman", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
             }
             IconButton({ if (searching) query = "" else searching = true }) {
-                Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, "Cari", tint = Color.White)
+                Icon(if (searching) Fa.Close else Fa.Search, "Cari", tint = Color.White)
             }
         }
         if (list.isEmpty()) Text(
