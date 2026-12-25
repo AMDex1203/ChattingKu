@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +34,19 @@ const val PUSH_URL = "https://lively-mud-1bc8.ahmadjaeee1203.workers.dev"
 object NotifyService {
     var appVisible = false
     var openChatWith: String? = null
+    // chat yang diminta dibuka dari ketukan notifikasi: (pengirim, akun penerima)
+    var pending by mutableStateOf<Pair<String, String>?>(null)
+
+    fun openFrom(intent: Intent?) {
+        val from = intent?.getStringExtra("chat_from") ?: return
+        val to = intent.getStringExtra("chat_to") ?: return
+        // dibuka ulang dari daftar aplikasi terbaru: jangan lompat ke chat lagi
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) pending = from to to
+        intent.removeExtra("chat_from")
+    }
+
+    fun clear(context: Context, from: String) =
+        context.getSystemService(NotificationManager::class.java).cancel(from.hashCode())
 }
 
 private fun saveToken(uid: String, token: String) {
@@ -45,11 +60,23 @@ private fun toast(text: String) {
     }
 }
 
+const val MESSAGE_CHANNEL = "chat_messages_v2"
+
 fun createMessageChannel(context: Context) {
-    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java)
-        .createNotificationChannel(
-            NotificationChannel("chat_messages", "Pesan baru", NotificationManager.IMPORTANCE_HIGH))
+    if (Build.VERSION.SDK_INT < 26) return
+    val manager = context.getSystemService(NotificationManager::class.java)
+    // suara channel tidak bisa diubah setelah dibuat, jadi channel lama diganti
+    manager.deleteNotificationChannel("chat_messages")
+    val channel = NotificationChannel(MESSAGE_CHANNEL, "Pesan baru", NotificationManager.IMPORTANCE_HIGH)
+    channel.setSound(notificationSound(context), AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+    channel.enableVibration(true)
+    manager.createNotificationChannel(channel)
 }
+
+// memakai nama berkas, bukan id angka yang bisa berubah antar versi
+private fun notificationSound(context: Context) =
+    Uri.parse("android.resource://${context.packageName}/raw/notification")
 
 @Composable
 fun MessageNotifier(me: String) {
@@ -142,16 +169,20 @@ class PushService : FirebaseMessagingService() {
         val manager = context.getSystemService(NotificationManager::class.java)
         createMessageChannel(context)
         val open = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE
+            context, from.hashCode(),
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("chat_from", from)
+                .putExtra("chat_to", FirebaseAuth.getInstance().currentUser?.uid),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notification = NotificationCompat.Builder(context, "chat_messages")
+        val notification = NotificationCompat.Builder(context, MESSAGE_CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(name)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
+            .setSound(notificationSound(context)) // Android 7 ke bawah
             .setAutoCancel(true)
             .build()
         manager.notify(from.hashCode(), notification)

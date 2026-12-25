@@ -28,8 +28,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         NotifyService.appVisible = true
+        NotifyService.openChatWith?.let { NotifyService.clear(this, it) }
         DebugLog.banner("APP FOREGROUND (tampil di layar)")
         HomeRefresh.now()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        NotifyService.openFrom(intent)
     }
 
     override fun onStop() {
@@ -45,6 +51,7 @@ class MainActivity : ComponentActivity() {
         DebugLog.init(this)
         enableEdgeToEdge()
         createMessageChannel(this)
+        if (savedInstanceState == null) NotifyService.openFrom(intent)
         val app = applicationContext
         com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener { ChatBackup.restore(app) }
         setContent {
@@ -108,6 +115,20 @@ fun App() {
             .addOnSuccessListener { needsUsername = it.getString("username").isNullOrEmpty() }
             .addOnFailureListener { needsUsername = false } // gagal memeriksa: jangan mengunci pengguna
     }
+    // ketukan notifikasi: langsung buka chat pengirimnya setelah aplikasi siap
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pending = NotifyService.pending
+    LaunchedEffect(pending, me, access, needsUsername) {
+        val (from, to) = pending ?: return@LaunchedEffect
+        if (me == null || access != true || needsUsername != false) return@LaunchedEffect
+        if (to != me) { NotifyService.pending = null; return@LaunchedEffect }
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(from).get()
+            .addOnSuccessListener { partner = it.toUser(); NotifyService.pending = null }
+            .addOnFailureListener { NotifyService.pending = null }
+    }
+    // chat dibuka lewat jalan apa pun: notifikasinya dihapus
+    LaunchedEffect(other?.id) { other?.let { NotifyService.clear(context, it.id) } }
+
     when {
         me == null -> AuthScreen()
         access != true -> AccessCheckScreen(
@@ -120,7 +141,7 @@ fun App() {
         other == null -> UsersScreen(me) { partner = it }
         else -> {
             BackHandler { partner = null }
-            ChatScreen(me, other) { partner = null }
+            key(other.id) { ChatScreen(me, other) { partner = null } }
         }
     }
 }
