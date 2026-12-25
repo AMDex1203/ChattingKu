@@ -70,7 +70,19 @@ fun AuthScreen() {
         }
     }
 
+    // jeda antar pengiriman email reset, disimpan agar tidak hilang saat aplikasi ditutup
+    val cooldown = remember { appContext.getSharedPreferences("reset_password", android.content.Context.MODE_PRIVATE) }
+    var until by remember { mutableStateOf(cooldown.getLong("until", 0L)) }
+    var wait by remember { mutableStateOf(0L) } // sisa detik
+    LaunchedEffect(until) {
+        do {
+            wait = ((until - System.currentTimeMillis() + 999) / 1000).coerceIn(0L, 60L)
+            kotlinx.coroutines.delay(1000)
+        } while (wait > 0)
+    }
+
     fun sendReset() {
+        if (loading || until > System.currentTimeMillis()) return
         val target = email.trim()
         sent = ""
         if (!android.util.Patterns.EMAIL_ADDRESS.matcher(target).matches()) {
@@ -84,6 +96,9 @@ fun AuthScreen() {
         auth.sendPasswordResetEmail(target)
             .addOnSuccessListener {
                 loading = false
+                until = System.currentTimeMillis() + 60_000
+                wait = 60
+                cooldown.edit().putLong("until", until).apply()
                 sent = "Jika $target terdaftar, link reset sudah dikirim. Periksa kotak masuk dan folder Spam."
             }
             .addOnFailureListener { loading = false; error = it.localizedMessage ?: "Gagal mengirim email" }
@@ -163,6 +178,7 @@ fun AuthScreen() {
                             }
                             OutlinedTextField(email, { email = it }, full, label = { Text("Email") },
                                 singleLine = true, shape = corner, colors = fieldColors,
+                                enabled = !(reset && (loading || wait > 0)),
                                 leadingIcon = { Icon(Fa.Email, null, Modifier.size(18.dp), muted) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                             if (!reset) OutlinedTextField(password, { password = it }, full,
@@ -192,13 +208,15 @@ fun AuthScreen() {
                             )
                             Box(
                                 full.height(50.dp).clip(corner)
-                                    .background(Brush.horizontalGradient(blue))
-                                    .clickable(enabled = !loading) { if (reset) sendReset() else submit() },
+                                    .background(Brush.horizontalGradient(
+                                        if (reset && wait > 0) listOf(Color(0xFF9CA3AF), Color(0xFF9CA3AF)) else blue))
+                                    .clickable(enabled = !loading && !(reset && wait > 0)) { if (reset) sendReset() else submit() },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White)
                                 else Text(
-                                    if (reset) (if (sent.isEmpty()) "Kirim link reset" else "Kirim ulang")
+                                    if (reset) (if (wait > 0) "Kirim ulang dalam $wait dtk"
+                                        else if (sent.isEmpty()) "Kirim link reset" else "Kirim ulang")
                                     else if (register) "Daftar" else "Masuk",
                                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp
                                 )
