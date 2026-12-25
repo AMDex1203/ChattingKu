@@ -37,11 +37,11 @@ import java.util.Locale
 // Pesan yang masuk selama diblokir tetap tersembunyi walau blokir dibuka lagi.
 object ChatBlocks {
     // apakah lawan chat memblokir saya; disimpan agar kolom pesan tidak sempat muncul saat chat dibuka
-    fun blockedBy(c: Context, chat: String): Boolean = version.let { prefs(c).getBoolean("by_$chat", false) }
+    fun blockedBy(c: Context, chat: String): Boolean = version.let { prefs(c).getBoolean("by_${me()}_$chat", false) }
 
     fun setBlockedBy(c: Context, chat: String, value: Boolean) {
-        if (prefs(c).getBoolean("by_$chat", false) == value) return
-        prefs(c).edit().putBoolean("by_$chat", value).apply()
+        if (prefs(c).getBoolean("by_${me()}_$chat", false) == value) return
+        prefs(c).edit().putBoolean("by_${me()}_$chat", value).apply()
         version++
     }
 
@@ -57,16 +57,28 @@ object ChatBlocks {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("chat_blocks", Context.MODE_PRIVATE)
 
+    private fun me() = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+    private fun partnerOf(chat: String) = chat.split('_').firstOrNull { it != me() } ?: ""
+
+    // dipisah per akun, karena satu HP bisa dipakai login bergantian
+    private fun key(chat: String) = "r_${me()}_$chat"
+
+    // data versi lama tanpa nama akun: milik saya hanya bila yang tercatat diblokir adalah lawan chat
+    private fun stored(c: Context, chat: String): String =
+        prefs(c).getString(key(chat), null)
+            ?: prefs(c).getString("r_$chat", null).takeIf { prefs(c).getString("p_$chat", null) == partnerOf(chat) }
+            ?: ""
+
     // rentang "dari:sampai;dari:" (sampai kosong = masih diblokir)
     private fun ranges(c: Context, chat: String): List<Pair<Long, Long>> =
-        (prefs(c).getString("r_$chat", "") ?: "").split(';').filter { it.isNotBlank() }.mapNotNull { part ->
+        stored(c, chat).split(';').filter { it.isNotBlank() }.mapNotNull { part ->
             val ab = part.split(':')
             ab.getOrNull(0)?.toLongOrNull()?.let { from -> from to (ab.getOrNull(1)?.toLongOrNull() ?: Long.MAX_VALUE) }
         }
 
     private fun save(c: Context, chat: String, list: List<Pair<Long, Long>>) {
         val text = list.joinToString(";") { "${it.first}:${if (it.second == Long.MAX_VALUE) "" else it.second.toString()}" }
-        prefs(c).edit().putString("r_$chat", text).apply()
+        prefs(c).edit().putString(key(chat), text).apply()
     }
 
     fun isBlocked(c: Context, chat: String): Boolean =
@@ -76,7 +88,6 @@ object ChatBlocks {
         val list = ranges(c, chat).toMutableList()
         if (list.lastOrNull()?.second == Long.MAX_VALUE) return
         list.add(System.currentTimeMillis() to Long.MAX_VALUE)
-        prefs(c).edit().putString("p_$chat", partnerId).apply()
         save(c, chat, list)
         version++
         publish(chat, true)
@@ -96,7 +107,7 @@ object ChatBlocks {
     fun visible(c: Context, chat: String, list: List<Message>): List<Message> {
         val r = ranges(c, chat)
         if (r.isEmpty()) return list
-        val partner = prefs(c).getString("p_$chat", null) ?: return list
+        val partner = partnerOf(chat)
         return list.filterNot { m -> m.senderId == partner && r.any { m.time.time > it.first && m.time.time <= it.second } }
     }
 }

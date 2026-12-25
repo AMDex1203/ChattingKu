@@ -41,22 +41,41 @@ service cloud.firestore {
       allow read: if request.auth != null && (request.auth.uid == uid
         || exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid)));
       allow write: if request.auth != null && request.auth.uid == uid;
+      // siapa saja yang melihat: ditulis teman, dibaca pemilik status
+      match /views/{viewer} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if request.auth != null && request.auth.uid == viewer
+          && exists(/databases/$(database)/documents/users/$(uid)/friends/$(viewer));
+      }
     }
-    // laporan akun/status: hanya bisa dikirim, dibaca lewat Firebase Console
+    // laporan hanya bisa dibuat; dibaca lewat Firebase Console
     match /reports/{id} {
       allow create: if request.auth != null && request.resource.data.from == request.auth.uid;
+    }
+    // kunci cadangan chat: hanya pemilik, tidak bisa diubah atau dihapus
+    match /backupKeys/{uid} {
+      allow read, create: if request.auth != null && request.auth.uid == uid;
     }
     match /chats/{chatId}/state/{uid} {
       allow read: if request.auth != null && request.auth.uid in chatId.split('_');
       allow write: if request.auth != null && request.auth.uid == uid && uid in chatId.split('_');
     }
+    // apakah uid sedang memblokir lawan chatnya
+    function isBlocker(chatId, uid) {
+      let p = /databases/$(database)/documents/chats/$(chatId)/state/$(uid);
+      return exists(p) && get(p).data.get('blocked', false) == true;
+    }
     match /chats/{chatId}/messages/{messageId} {
       allow read: if request.auth != null && request.auth.uid in chatId.split('_');
       allow create: if request.auth != null
         && request.auth.uid in chatId.split('_')
+        && !isBlocker(chatId, chatId.split('_')[0])
+        && !isBlocker(chatId, chatId.split('_')[1])
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text is string
-        && request.resource.data.text.size() <= 1000;
+        && request.resource.data.text.size() <= 1000
+        && (!('expiresAt' in request.resource.data) || (request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(31, 'd')));
       allow update: if request.auth != null
         && request.auth.uid in chatId.split('_')
         && resource.data.senderId == request.auth.uid
