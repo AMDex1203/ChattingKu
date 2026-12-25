@@ -36,6 +36,15 @@ import java.util.Locale
 // Selama diblokir: tidak ada notifikasi, pesan baru dari kontak itu disembunyikan, dan tidak bisa mengirim pesan.
 // Pesan yang masuk selama diblokir tetap tersembunyi walau blokir dibuka lagi.
 object ChatBlocks {
+    // apakah lawan chat memblokir saya; disimpan agar kolom pesan tidak sempat muncul saat chat dibuka
+    fun blockedBy(c: Context, chat: String): Boolean = version.let { prefs(c).getBoolean("by_$chat", false) }
+
+    fun setBlockedBy(c: Context, chat: String, value: Boolean) {
+        if (prefs(c).getBoolean("by_$chat", false) == value) return
+        prefs(c).edit().putBoolean("by_$chat", value).apply()
+        version++
+    }
+
     // dibaca oleh HP lawan chat supaya kolom pesannya disembunyikan
     fun publish(chat: String, blocked: Boolean) {
         val me = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return

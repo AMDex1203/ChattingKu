@@ -137,7 +137,10 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var deliveredAt by remember(chatId) { mutableStateOf(ReceiptCache.delivered(chatId)) }
     var readAt by remember(chatId) { mutableStateOf(ReceiptCache.read(chatId)) }
     var typingAt by remember { mutableStateOf(0L) }
-    var blockedByPartner by remember(chatId) { mutableStateOf(false) }
+    val blockContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val blockedByPartner = ChatBlocks.blockedBy(blockContext, chatId)
+    // selama salah satu memblokir: tanpa "online", "terakhir dilihat", dan "mengetik"
+    val anyBlock = blockedByPartner || ChatBlocks.isBlocked(blockContext, chatId)
     var typing by remember { mutableStateOf(false) }
     var typingActive by remember { mutableStateOf(false) } // teman sudah diberi tahu kita sedang mengetik
     var lastTypingWrite by remember { mutableStateOf(0L) }
@@ -146,6 +149,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun writeTyping(on: Boolean, time: Long) {
+        if (on && anyBlock) return
         states.document(me).setL(
             mapOf("typingAt" to if (on) FieldValue.serverTimestamp() else null), "PM/status-mengetik", SetOptions.merge()
         )
@@ -199,7 +203,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             deliveredAt = ReceiptCache.delivered(chatId)
             readAt = ReceiptCache.read(chatId)
             typingAt = snap?.getTimestamp("typingAt")?.toDate()?.time ?: 0L
-            blockedByPartner = snap?.getBoolean("blocked") == true
+            if (snap != null) ChatBlocks.setBlockedBy(blockContext, chatId, snap.getBoolean("blocked") == true)
         }
         listOf(a, b)
     }
@@ -214,7 +218,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     }
     // "mengetik" hilang begitu pesan dari teman sudah masuk
     val partnerLast = messages.firstOrNull { it.senderId == partner.id }
-    val showTyping = typing && (partnerLast == null || partnerLast.time.time < typingAt)
+    val showTyping = !anyBlock && typing && (partnerLast == null || partnerLast.time.time < typingAt)
     // Tandai dibaca hanya saat chat benar-benar tampil
     LaunchedEffect(messages) {
         val last = messages.firstOrNull { it.senderId == partner.id } ?: return@LaunchedEffect
@@ -341,12 +345,13 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             topBar = {
                 val statusText = when {
                     showTyping -> "sedang mengetik..."
+                    anyBlock -> live.about.ifBlank { "Hai, saya pakai ChattingKu" }
                     online -> "online"
                     else -> lastOnlineText(live, now) ?: live.about.ifBlank { "Hai, saya pakai ChattingKu" }
                 }
                 val statusColor = when {
                     showTyping -> Color(0xFF7DD3FC)
-                    online -> Color(0xFF4ADE80)
+                    online && !anyBlock -> Color(0xFF4ADE80)
                     else -> Color.White.copy(alpha = 0.7f)
                 }
                 // header persegi biasa (tanpa lengkungan), dengan bayangan tipis sebagai pemisah
