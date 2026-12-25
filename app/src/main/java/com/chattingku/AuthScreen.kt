@@ -35,6 +35,8 @@ fun AuthScreen() {
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var reset by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf("") }
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
 
     fun submit() {
@@ -67,6 +69,27 @@ fun AuthScreen() {
             auth.signInWithEmailAndPassword(email.trim(), password).addOnFailureListener(fail)
         }
     }
+
+    fun sendReset() {
+        val target = email.trim()
+        sent = ""
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(target).matches()) {
+            error = "Masukkan alamat email yang benar"
+            return
+        }
+        loading = true
+        error = ""
+        val auth = FirebaseAuth.getInstance()
+        auth.setLanguageCode("id") // email reset berbahasa Indonesia
+        auth.sendPasswordResetEmail(target)
+            .addOnSuccessListener {
+                loading = false
+                sent = "Jika $target terdaftar, link reset sudah dikirim. Periksa kotak masuk dan folder Spam."
+            }
+            .addOnFailureListener { loading = false; error = it.localizedMessage ?: "Gagal mengirim email" }
+    }
+    fun backToLogin() { reset = false; error = ""; sent = "" }
+    androidx.activity.compose.BackHandler(reset) { backToLogin() }
 
     var showPassword by remember { mutableStateOf(false) }
     val anim = rememberInfiniteTransition(label = "bg")
@@ -103,52 +126,89 @@ fun AuthScreen() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Image(painterResource(R.drawable.logo), contentDescription = null,
-                    modifier = Modifier.size(96.dp).offset(y = (sin(phase * 2) * 6).dp))
+                    modifier = Modifier.size(84.dp).offset(y = (sin(phase * 2) * 5).dp))
                 Spacer(Modifier.height(8.dp))
-                Text("ChattingKu", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                Text(if (register) "Buat akun barumu" else "Selamat datang kembali!",
-                    color = Color.White.copy(alpha = 0.9f))
-                Spacer(Modifier.height(24.dp))
-                Card(
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.96f)),
-                    elevation = CardDefaults.cardElevation(12.dp)
-                ) {
-                    Column(Modifier.padding(20.dp).animateContentSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val full = Modifier.fillMaxWidth()
-                        val round = RoundedCornerShape(16.dp)
-                        AnimatedVisibility(register) {
-                            OutlinedTextField(name, { name = it }, full, label = { Text("Nama") },
-                                singleLine = true, shape = round)
-                        }
-                        OutlinedTextField(email, { email = it }, full, label = { Text("Email") },
-                            singleLine = true, shape = round,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                        OutlinedTextField(password, { password = it }, full, label = { Text("Password") },
-                            singleLine = true, shape = round,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            visualTransformation = if (showPassword) VisualTransformation.None
-                                else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                TextButton({ showPassword = !showPassword }) {
-                                    Text(if (showPassword) "Tutup" else "Lihat")
-                                }
-                            })
-                        val shown = error.ifEmpty { AccessGate.notice }
-                        if (shown.isNotEmpty()) Text(shown, color = MaterialTheme.colorScheme.error)
-                        Box(
-                            full.height(52.dp).clip(round)
-                                .background(Brush.horizontalGradient(blue))
-                                .clickable(enabled = !loading, onClick = ::submit),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
-                            else Text(if (register) "DAFTAR" else "MASUK",
-                                color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                        TextButton({ register = !register; error = "" }, full) {
-                            Text(if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar")
+                Text("ChattingKu", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text("Ngobrol lebih dekat, kapan saja", fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
+                Spacer(Modifier.height(28.dp))
+                val corner = RoundedCornerShape(10.dp)
+                val muted = Color(0xFF6B7280)
+                val ink = Color(0xFF111827)
+                val full = Modifier.fillMaxWidth()
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White, unfocusedContainerColor = Color(0xFFF5F7FB),
+                    unfocusedBorderColor = Color(0xFFE2E8F0), focusedBorderColor = Color(0xFF0072FF),
+                    focusedTextColor = ink, unfocusedTextColor = ink
+                )
+                Surface(Modifier.widthIn(max = 420.dp).fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = Color.White,
+                    shadowElevation = 16.dp) {
+                    Column(Modifier.animateContentSize()) {
+                        // garis aksen gradasi di tepi atas
+                        Box(full.height(4.dp).background(Brush.horizontalGradient(blue)))
+                        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column {
+                                Text(if (reset) "Reset password" else if (register) "Buat akun" else "Masuk",
+                                    fontSize = 22.sp, fontWeight = FontWeight.Bold, color = ink)
+                                Text(
+                                    if (reset) "Kami akan mengirim link untuk membuat password baru ke email Anda."
+                                    else if (register) "Lengkapi data berikut untuk mulai mengobrol."
+                                    else "Selamat datang kembali!",
+                                    fontSize = 13.sp, color = muted
+                                )
+                            }
+                            AnimatedVisibility(register && !reset) {
+                                OutlinedTextField(name, { name = it }, full, label = { Text("Nama") },
+                                    singleLine = true, shape = corner, colors = fieldColors,
+                                    leadingIcon = { Icon(Fa.Person, null, Modifier.size(18.dp), muted) })
+                            }
+                            OutlinedTextField(email, { email = it }, full, label = { Text("Email") },
+                                singleLine = true, shape = corner, colors = fieldColors,
+                                leadingIcon = { Icon(Fa.Email, null, Modifier.size(18.dp), muted) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                            if (!reset) OutlinedTextField(password, { password = it }, full,
+                                label = { Text("Password") }, singleLine = true, shape = corner, colors = fieldColors,
+                                leadingIcon = { Icon(Fa.Lock, null, Modifier.size(18.dp), muted) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                visualTransformation = if (showPassword) VisualTransformation.None
+                                    else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconButton({ showPassword = !showPassword }) {
+                                        Icon(if (showPassword) Fa.EyeOff else Fa.Eye,
+                                            if (showPassword) "Sembunyikan password" else "Lihat password",
+                                            Modifier.size(20.dp), muted)
+                                    }
+                                })
+                            if (!register && !reset) Text(
+                                "Lupa password?",
+                                Modifier.align(Alignment.End).clickable { reset = true; error = "" }
+                                    .padding(vertical = 2.dp),
+                                color = Color(0xFF0072FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            val shown = error.ifEmpty { if (reset) "" else AccessGate.notice }
+                            if (shown.isNotEmpty()) Text(shown, color = Color(0xFFB91C1C), fontSize = 13.sp)
+                            if (reset && sent.isNotEmpty()) Text(
+                                sent, full.clip(corner).background(Color(0xFFE7F6EC)).padding(12.dp),
+                                color = Color(0xFF166534), fontSize = 13.sp
+                            )
+                            Box(
+                                full.height(50.dp).clip(corner)
+                                    .background(Brush.horizontalGradient(blue))
+                                    .clickable(enabled = !loading) { if (reset) sendReset() else submit() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White)
+                                else Text(
+                                    if (reset) (if (sent.isEmpty()) "Kirim link reset" else "Kirim ulang")
+                                    else if (register) "Daftar" else "Masuk",
+                                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp
+                                )
+                            }
+                            TextButton({
+                                if (reset) backToLogin() else { register = !register; error = "" }
+                            }, full) {
+                                Text(if (reset) "Kembali ke halaman masuk"
+                                    else if (register) "Sudah punya akun? Masuk" else "Belum punya akun? Daftar")
+                            }
                         }
                     }
                 }
