@@ -267,7 +267,7 @@ private fun upload(context: Context, uri: Uri, video: Boolean): String {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open().use { BitmapFactory.decodeStream(it, null, bounds) }
         val options = BitmapFactory.Options().apply {
-            inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 1280).coerceAtLeast(1)
+            inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 2400).coerceAtLeast(1)
         }
         val source = open().use { BitmapFactory.decodeStream(it, null, options) } ?: error("Foto rusak")
         val turn = runCatching {
@@ -276,11 +276,11 @@ private fun upload(context: Context, uri: Uri, video: Boolean): String {
         val degrees = when (turn) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
         val upright = Bitmap.createBitmap(source, 0, 0, source.width, source.height,
             Matrix().apply { postRotate(degrees) }, true)
-        val scale = minOf(1f, 1280f / maxOf(upright.width, upright.height))
+        val scale = minOf(1f, 2400f / maxOf(upright.width, upright.height))
         val resized = Bitmap.createScaledBitmap(upright,
             (upright.width * scale).toInt(), (upright.height * scale).toInt(), true)
         type = "image/jpeg"
-        ByteArrayOutputStream().also { resized.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        ByteArrayOutputStream().also { resized.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     }
     if (bytes.size > MAX_BYTES) error("File terlalu besar (maks. 20 MB)")
     val t0 = System.currentTimeMillis()

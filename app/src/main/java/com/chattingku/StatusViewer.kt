@@ -203,7 +203,7 @@ internal fun StatusViewer(
                 else {
                     val image = remember(ready) { BitmapFactory.decodeFile(ready.path)?.asImageBitmap() }
                     if (image != null) Image(image, null, Modifier.fillMaxSize(),
-                        contentScale = if (image.height > image.width) ContentScale.Crop else ContentScale.Fit)
+                        contentScale = ContentScale.Fit) // utuh, tidak dipotong
                 }
             }
             // geser ke atas untuk membalas, ke bawah untuk menutup

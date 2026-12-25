@@ -52,7 +52,7 @@ class FillVideoView(context: Context) : VideoView(context) {
         if (videoWidth == 0 || videoHeight == 0) return setMeasuredDimension(width, height)
         val x = width.toFloat() / videoWidth
         val y = height.toFloat() / videoHeight
-        val scale = if (videoHeight > videoWidth) maxOf(x, y) else minOf(x, y)
+        val scale = minOf(x, y) // utuh, tidak dipotong
         setMeasuredDimension((videoWidth * scale).toInt(), (videoHeight * scale).toInt())
     }
 }
