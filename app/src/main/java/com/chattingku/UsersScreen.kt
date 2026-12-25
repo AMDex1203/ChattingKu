@@ -428,8 +428,8 @@ private fun DetailPage(
             if (confirmBlock) AlertDialog(
                 onDismissRequest = { confirmBlock = false },
                 title = { Text("Blokir ${user.name}?") },
-                text = { Text("Anda tidak akan menerima notifikasi atau melihat pesan baru dari kontak ini, " +
-                    "dan tidak bisa mengirim pesan sampai blokir dibuka. Pemblokiran hanya berlaku di HP ini.") },
+                text = { Text("Anda tidak akan menerima pesan atau notifikasi dari kontak ini. " +
+                    "Kontak ini akan melihat bahwa Anda tidak menerima pesan darinya.") },
                 confirmButton = {
                     TextButton({ ChatBlocks.block(context, chat, user.id); confirmBlock = false }) {
                         Text("Blokir", color = danger)

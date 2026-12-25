@@ -32,10 +32,17 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-// ---------------- Blokir (hanya berlaku di HP ini) ----------------
+// ---------------- Blokir (lawan chat diberi tahu lewat chats/{chat}/state/{saya}) ----------------
 // Selama diblokir: tidak ada notifikasi, pesan baru dari kontak itu disembunyikan, dan tidak bisa mengirim pesan.
 // Pesan yang masuk selama diblokir tetap tersembunyi walau blokir dibuka lagi.
 object ChatBlocks {
+    // dibaca oleh HP lawan chat supaya kolom pesannya disembunyikan
+    fun publish(chat: String, blocked: Boolean) {
+        val me = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return
+        FirebaseFirestore.getInstance().collection("chats").document(chat).collection("state").document(me)
+            .setL(mapOf("blocked" to blocked), "Blokir/beri-tahu", com.google.firebase.firestore.SetOptions.merge())
+    }
+
     var version by mutableIntStateOf(0)
         private set
 
@@ -63,6 +70,7 @@ object ChatBlocks {
         prefs(c).edit().putString("p_$chat", partnerId).apply()
         save(c, chat, list)
         version++
+        publish(chat, true)
     }
 
     fun unblock(c: Context, chat: String) {
@@ -72,6 +80,7 @@ object ChatBlocks {
         list[list.lastIndex] = last.first to System.currentTimeMillis()
         save(c, chat, list)
         version++
+        publish(chat, false)
     }
 
     // pesan kontak yang masuk selama diblokir disaring keluar
@@ -168,14 +177,27 @@ fun AnnotatedString.Builder.appendHighlighted(body: String, query: String, curre
 
 // ---------------- Pengganti kolom pesan saat kontak diblokir ----------------
 @Composable
-fun BlockedBar(name: String, onUnblock: () -> Unit) {
-    Row(
+fun BlockedBar(name: String, onUnblock: () -> Unit) = BlockNotice(
+    "Anda memblokir $name",
+    "Anda tidak dapat saling berkirim pesan. Buka blokir untuk melanjutkan percakapan.",
+    "Buka blokir", onUnblock
+)
+
+// Pengganti kolom pesan saat salah satu pihak memblokir
+@Composable
+fun BlockNotice(title: String, message: String, action: String? = null, onAction: () -> Unit = {}) {
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White)
-            .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Anda memblokir $name", Modifier.weight(1f), color = Color(0xFF6B7280), fontSize = 14.sp)
-        TextButton(onUnblock) { Text("BUKA BLOKIR", color = Color(0xFF0072FF), fontWeight = FontWeight.Bold) }
+        Text(title, color = Color(0xFF1F2937), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(message, Modifier.padding(top = 4.dp), color = Color(0xFF6B7280), fontSize = 13.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (action != null) OutlinedButton(onAction, Modifier.padding(top = 8.dp)) {
+            Text(action, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

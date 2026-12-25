@@ -137,6 +137,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
     var deliveredAt by remember(chatId) { mutableStateOf(ReceiptCache.delivered(chatId)) }
     var readAt by remember(chatId) { mutableStateOf(ReceiptCache.read(chatId)) }
     var typingAt by remember { mutableStateOf(0L) }
+    var blockedByPartner by remember(chatId) { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     var typingActive by remember { mutableStateOf(false) } // teman sudah diberi tahu kita sedang mengetik
     var lastTypingWrite by remember { mutableStateOf(0L) }
@@ -177,6 +178,14 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         }
     }
 
+    // samakan tanda blokir di server dengan di HP (mis. blokir lama atau setelah pasang ulang)
+    LaunchedEffect(chatId) {
+        states.document(me).getL("PM/cek-blokir").addOnSuccessListener {
+            val local = ChatBlocks.isBlocked(appContext, chatId)
+            if ((it.getBoolean("blocked") == true) != local) ChatBlocks.publish(chatId, local)
+        }
+    }
+
     // listener PM dicabut saat aplikasi ke latar dan dipasang ulang sekali saat kembali
     OnlyWhenStarted(chatId) {
         val a = db.collection("users").document(partner.id)
@@ -190,6 +199,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             deliveredAt = ReceiptCache.delivered(chatId)
             readAt = ReceiptCache.read(chatId)
             typingAt = snap?.getTimestamp("typingAt")?.toDate()?.time ?: 0L
+            blockedByPartner = snap?.getBoolean("blocked") == true
         }
         listOf(a, b)
     }
@@ -305,7 +315,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
 
     fun send() {
         val body = text.trim()
-        if (body.isEmpty() || blocked) return
+        if (body.isEmpty() || blocked || blockedByPartner) return
         val data = mutableMapOf<String, Any>(
             "senderId" to me, "text" to body, "time" to FieldValue.serverTimestamp(),
             "expiresAt" to com.google.firebase.Timestamp(Date(System.currentTimeMillis() + 30L * 86_400_000))
@@ -384,7 +394,11 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
             },
             bottomBar = {
                 Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    if (blocked) BlockedBar(partner.name) { ChatBlocks.unblock(context, chatId) } else {
+                    if (blocked) BlockedBar(partner.name) { ChatBlocks.unblock(context, chatId) }
+                    else if (blockedByPartner) BlockNotice(
+                        "Anda tidak dapat mengirim pesan",
+                        "Akun ini tidak lagi menerima pesan dari Anda."
+                    ) else {
                     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
                     replyTo?.let { m ->
                         Row(
@@ -525,7 +539,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
         text = {
             Text(
                 if (confirm == "block")
-                    "Anda tidak akan menerima notifikasi atau melihat pesan baru dari kontak ini, dan tidak bisa mengirim pesan sampai blokir dibuka. Pemblokiran hanya berlaku di HP ini."
+                    "Anda tidak akan menerima pesan atau notifikasi dari kontak ini. Kontak ini akan melihat bahwa Anda tidak menerima pesan darinya."
                 else "Pesan dengan ${partner.name} dihapus dari HP ini saja."
             )
         },
@@ -534,7 +548,7 @@ fun ChatScreen(me: String, partner: User, onBack: () -> Unit) {
                 if (confirm == "block") ChatBlocks.block(context, chatId, partner.id)
                 else ChatRepository.clearChat(context, chatId)
                 confirm = ""
-            }) { Text(if (confirm == "block") "Block" else "Clear", color = MaterialTheme.colorScheme.error) }
+            }) { Text(if (confirm == "block") "Blokir" else "Hapus", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton({ confirm = "" }) { Text("Batal") } }
     )
