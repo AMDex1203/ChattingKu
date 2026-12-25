@@ -61,6 +61,8 @@ private fun toast(text: String) {
 }
 
 const val MESSAGE_CHANNEL = "chat_messages_v2"
+// dipakai selama aplikasi sedang dibuka: banner tetap muncul, tanpa suara dan getar
+private const val SILENT_CHANNEL = "chat_messages_silent"
 
 fun createMessageChannel(context: Context) {
     if (Build.VERSION.SDK_INT < 26) return
@@ -72,6 +74,10 @@ fun createMessageChannel(context: Context) {
         .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
     channel.enableVibration(true)
     manager.createNotificationChannel(channel)
+    val silent = NotificationChannel(SILENT_CHANNEL, "Pesan baru saat aplikasi dibuka", NotificationManager.IMPORTANCE_HIGH)
+    silent.setSound(null, null)
+    silent.enableVibration(false)
+    manager.createNotificationChannel(silent)
 }
 
 // memakai nama berkas, bukan id angka yang bisa berubah antar versi
@@ -176,13 +182,14 @@ class PushService : FirebaseMessagingService() {
                 .putExtra("chat_to", FirebaseAuth.getInstance().currentUser?.uid),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notification = NotificationCompat.Builder(context, MESSAGE_CHANNEL)
+        val quiet = NotifyService.appVisible
+        val notification = NotificationCompat.Builder(context, if (quiet) SILENT_CHANNEL else MESSAGE_CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(name)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
-            .setSound(notificationSound(context)) // Android 7 ke bawah
+            .setSound(if (quiet) null else notificationSound(context)) // Android 7 ke bawah
             .setAutoCancel(true)
             .build()
         manager.notify(from.hashCode(), notification)

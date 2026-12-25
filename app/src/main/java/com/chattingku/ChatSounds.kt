@@ -27,7 +27,7 @@ object ChatSounds {
             ).build()
         soundPool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready += id }
         ids[ChatSound.SEND] = soundPool.load(app, R.raw.send_message, 1)
-        ids[ChatSound.INCOMING] = soundPool.load(app, R.raw.notification, 1)
+        ids[ChatSound.INCOMING] = soundPool.load(app, R.raw.incoming_message, 1)
         ids[ChatSound.TYPING] = soundPool.load(app, R.raw.typing_message, 1)
         pool = soundPool
     }
@@ -37,7 +37,6 @@ object ChatSounds {
         if (!NotifyService.appVisible) return
         load(context)
         val id = ids[sound] ?: return
-        val volume = if (sound == ChatSound.INCOMING) 0.5f else VOLUME
-        if (id in ready) pool?.play(id, volume, volume, 1, 0, 1f)
+        if (id in ready) pool?.play(id, VOLUME, VOLUME, 1, 0, 1f)
     }
 }
