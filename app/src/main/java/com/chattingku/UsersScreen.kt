@@ -13,6 +13,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.border
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
@@ -844,6 +846,36 @@ private fun AddFriend(
     val panel = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White)
     fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
 
+    // orang yang belum berteman; yang sudah mengirim permintaan tampil di bagian permintaan
+    val others = users.filter { it.id != me && it.id !in friendIds && it.id !in requestIds }
+    var showAll by remember { mutableStateOf(false) }
+    val suggested = others.take(minOf(6, (others.size + 1) / 2))
+    val explore = if (showAll) others else others.drop(suggested.size).take(6)
+
+    // permintaan yang sudah saya kirim, dicek sekali untuk tiap kartu yang tampil
+    val sentTo = remember { mutableStateMapOf<String, Boolean>() }
+    @Composable
+    fun AddButton(u: User, outlined: Boolean) {
+        LaunchedEffect(u.id) {
+            if (u.id !in sentTo) db.collection("users").document(u.id).collection("requests").document(me)
+                .getL("Tambah/cek-kartu").addOnSuccessListener { sentTo[u.id] = it.exists() }
+        }
+        val waiting = sentTo[u.id] == true
+        val shape = Modifier.fillMaxWidth().height(36.dp).clip(CircleShape)
+        Row(
+            (if (waiting) shape.background(Color(0xFFEEF0F4))
+            else if (outlined) shape.border(1.dp, brand, CircleShape)
+            else shape.background(gradient))
+                .clickable(enabled = !waiting) { sentTo[u.id] = true; onSend(u.id) },
+            Arrangement.Center, Alignment.CenterVertically
+        ) {
+            val color = if (waiting) muted else if (outlined) brand else Color.White
+            if (!waiting) Icon(Fa.AddPerson, null, Modifier.size(16.dp), color)
+            Text(if (waiting) "Menunggu" else "Tambah Teman", Modifier.padding(start = 5.dp),
+                color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp,
@@ -885,14 +917,78 @@ private fun AddFriend(
                         when {
                             u.id in friendIds -> Text("Teman", color = muted)
                             u.id in requestIds -> Button({ onAccept(u.id) }) { Text("Terima") }
-                            sent -> Text("Menunggu", color = muted, fontSize = 12.sp)
+                            sent || sentTo[u.id] == true -> Text("Menunggu", color = muted, fontSize = 12.sp)
                             else -> Button({ onSend(u.id) }) { Text("Tambah") }
                         }
                     }
                 }
             }
         }
-        // 2. username sendiri, untuk dibagikan
+        // permintaan masuk hanya tampil bila ada
+        if (requests.isNotEmpty()) item {
+            Text("Permintaan pertemanan (${requests.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        }
+        items(requests, key = { it.id }) { u ->
+            Column(panel.padding(bottom = 12.dp)) {
+                PersonCard(u, "Ingin berteman dengan Anda", { onDetail(u.id) }, { onDetail(u.id) })
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ onReject(u.id) }, Modifier.weight(1f)) { Text("Tolak") }
+                    Button({ onAccept(u.id) }, Modifier.weight(1f)) { Text("Terima") }
+                }
+            }
+        }
+        if (suggested.isNotEmpty() && !showAll) {
+            item { Text("Mungkin Anda kenal", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            item {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(suggested, key = { it.id }) { u ->
+                        Column(
+                            Modifier.width(148.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                                .border(1.dp, Color(0xFFE8EBF2), RoundedCornerShape(16.dp))
+                                .clickable { onDetail(u.id) }.padding(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Avatar(u, 84)
+                            PersonName(u, Modifier.padding(top = 8.dp))
+                            Spacer(Modifier.height(8.dp))
+                            AddButton(u, outlined = false)
+                        }
+                    }
+                }
+            }
+        }
+        if (explore.isNotEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text("Jelajahi Orang", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    if (others.size > suggested.size + 6 || showAll) Text(
+                        if (showAll) "Ringkas" else "Lihat Semua",
+                        Modifier.clickable { showAll = !showAll }.padding(4.dp),
+                        color = brand, fontWeight = FontWeight.SemiBold, fontSize = 14.sp
+                    )
+                }
+            }
+            items(explore.chunked(2), key = { it.first().id }) { pair ->
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { u ->
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White)
+                                .border(1.dp, Color(0xFFE8EBF2), RoundedCornerShape(16.dp))
+                                .clickable { onDetail(u.id) }
+                        ) {
+                            CoverPhoto(u)
+                            Column(Modifier.padding(10.dp)) {
+                                PersonName(u)
+                                Spacer(Modifier.height(8.dp))
+                                AddButton(u, outlined = true)
+                            }
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        // username sendiri, untuk dibagikan
         item {
             Row(panel.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(gradient), contentAlignment = Alignment.Center) {
@@ -925,40 +1021,35 @@ private fun AddFriend(
                 Modifier.padding(start = 20.dp, top = 6.dp), color = muted, fontSize = 12.sp
             )
         }
-        // 3. permintaan masuk
-        item {
-            Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Permintaan pertemanan", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                if (requests.isNotEmpty()) Text(
-                    "${requests.size}", Modifier.padding(start = 8.dp).clip(CircleShape).background(brand)
-                        .padding(horizontal = 9.dp, vertical = 1.dp),
-                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold
-                )
-            }
+    }
+}
+
+@Composable
+private fun PersonName(user: User, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(user.name, Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            VerifiedBadge(user.id)
         }
-        if (requests.isEmpty()) item {
-            Column(panel.padding(vertical = 28.dp, horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(brand.copy(alpha = 0.1f)),
-                    contentAlignment = Alignment.Center
-                ) { NavIcon(1, brand, false, 32.dp) }
-                Text("Belum ada permintaan", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Permintaan pertemanan dari orang lain akan muncul di sini.",
-                    Modifier.padding(top = 4.dp), color = muted, fontSize = 13.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
-        }
-        items(requests, key = { it.id }) { u ->
-            Column(panel.padding(bottom = 12.dp)) {
-                PersonCard(u, "Ingin berteman dengan Anda", { onDetail(u.id) }, { onDetail(u.id) })
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton({ onReject(u.id) }, Modifier.weight(1f)) { Text("Tolak") }
-                    Button({ onAccept(u.id) }, Modifier.weight(1f)) { Text("Terima") }
-                }
-            }
-        }
+        Text(if (user.username.isNotEmpty()) "@" + user.username else user.about.ifBlank { DEFAULT_ABOUT },
+            color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// foto profil selebar kartu
+@Composable
+private fun CoverPhoto(user: User) {
+    val photo = remember(user.photo) {
+        runCatching {
+            val bytes = android.util.Base64.decode(user.photo, android.util.Base64.DEFAULT)
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+    Box(Modifier.fillMaxWidth().aspectRatio(1.25f).background(gradient), contentAlignment = Alignment.Center) {
+        if (photo != null) androidx.compose.foundation.Image(photo, null, Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else Text(user.name.take(1).uppercase(), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold)
     }
 }
 

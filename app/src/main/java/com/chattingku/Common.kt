@@ -35,7 +35,8 @@ fun DocumentSnapshot.toUser() = User(
     id, getString("name") ?: "Tanpa nama", getString("about") ?: "",
     getString("photo") ?: "",
     getTimestamp("lastSeen", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L,
-    getTimestamp("lastOnline", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L
+    getTimestamp("lastOnline", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toDate()?.time ?: 0L,
+    getString("username") ?: ""
 )
 
 // Kirim tanda "online" selama aplikasi tampil di layar
